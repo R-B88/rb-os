@@ -186,6 +186,30 @@
         </form>
         <p id="form-status" class="text-xs text-slate-400 mt-3"></p>
       </section>
+
+      <!-- Historique des pesées -->
+<section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="text-sm font-semibold text-slate-200">Historique des pesées</h3>
+    <span id="history-count" class="text-xs text-slate-400">0 ligne</span>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-xs border-collapse">
+      <thead>
+        <tr class="border-b border-slate-800 text-slate-400">
+          <th class="py-2 pr-3">Date</th>
+          <th class="py-2 pr-3">Poids</th>
+          <th class="py-2 pr-3">Muscle</th>
+          <th class="py-2 pr-3">Graisse</th>
+          <th class="py-2 pr-3">IMC</th>
+          <th class="py-2 text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="history-body" class="divide-y divide-slate-800/70"></tbody>
+    </table>
+  </div>
+</section>
+
     </main>
   </div>
 
