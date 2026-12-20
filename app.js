@@ -1,5 +1,5 @@
 // =========================================================
-// RB.OS V2 — Cloud Dashboard (Supabase + Device Backdrop)
+// RB.OS V4 20122026 — Cloud Dashboard (Supabase + Device Backdrop)
 // =========================================================
 
 const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
