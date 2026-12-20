@@ -163,6 +163,67 @@ function renderChart() {
   });
 }
 
+const historyBody = document.getElementById('history-body');
+const historyCount = document.getElementById('history-count');
+
+function renderHistory() {
+  historyCount.textContent = `${rows.length} ligne${rows.length > 1 ? 's' : ''}`;
+  historyBody.innerHTML = '';
+
+  // Affichage du plus récent au plus ancien pour l'édition rapide
+  [...rows].reverse().forEach((r) => {
+    const tr = document.createElement('tr');
+    tr.className = 'hover:bg-slate-800/40';
+    tr.innerHTML = `
+      <td class="py-2.5 pr-3 font-medium text-slate-200">${r.measured_date}</td>
+      <td class="py-2.5 pr-3">${r.weight_kg ?? '—'} kg</td>
+      <td class="py-2.5 pr-3">${r.muscle_kg ?? '—'} kg</td>
+      <td class="py-2.5 pr-3">${r.body_fat_pct ?? '—'} %</td>
+      <td class="py-2.5 pr-3">${r.bmi ?? '—'}</td>
+      <td class="py-2.5 text-right space-x-2">
+        <button type="button" data-edit="${r.measured_date}" class="px-2.5 py-1 rounded border border-slate-700 hover:bg-slate-800">
+          Éditer
+        </button>
+        <button type="button" data-del="${r.measured_date}" class="px-2.5 py-1 rounded border border-red-500/40 text-red-300 hover:bg-red-500/10">
+          Supprimer
+        </button>
+      </td>
+    `;
+    historyBody.appendChild(tr);
+  });
+}
+
+historyBody.addEventListener('click', async (e) => {
+  const editDate = e.target.closest('[data-edit]')?.dataset.edit;
+  if (editDate) {
+    const found = rows.find((r) => r.measured_date === editDate);
+    if (found) {
+      fillForm(found);
+      setStatus(`Pesée du ${editDate} chargée dans le formulaire (Enregistrer fera un upsert).`);
+      document.getElementById('metric-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    return;
+  }
+
+  const delDate = e.target.closest('[data-del]')?.dataset.del;
+  if (delDate && currentUser) {
+    if (!confirm(`Supprimer la pesée du ${delDate} ?`)) return;
+    setStatus(`Suppression du ${delDate}…`);
+    const { error } = await sb
+      .from('body_metrics')
+      .delete()
+      .eq('user_id', currentUser.id)
+      .eq('measured_date', delDate);
+
+    if (error) {
+      setStatus(`Erreur suppression : ${error.message}`, true);
+      return;
+    }
+    setStatus(`Pesée du ${delDate} supprimée.`);
+    await loadMetrics();
+  }
+});
+
 async function loadMetrics() {
   lastUpdatedEl.textContent = 'Chargement depuis Supabase…';
   const { data, error } = await sb
