@@ -1,380 +1,440 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RB.OS — Pilotage Personnel</title>
+  <title>RB.OS — Cloud Lifestyle Dashboard (V2)</title>
 
-  <!-- Fonts -->
+  <!-- Fonts: Inter + Amiri (Arabic) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
 
-  <!-- Tailwind CSS, Chart.js, Lucide, Supabase SDK -->
+  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            amiri: ['Amiri', 'serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Chart.js & Lucide Icons -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <!-- Supabase JS v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <style>
-    body { font-family: 'Inter', sans-serif; }
-    .font-amiri { font-family: 'Amiri', serif; }
+    :root {
+      --rb-bg-image: radial-gradient(circle at 15% 15%, rgba(37, 99, 235, 0.22), transparent 45%),
+        radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.14), transparent 40%),
+        linear-gradient(180deg, #020617 0%, #0f172a 100%);
+      --rb-grid-opacity: 0.22;
+    }
+
+    /* Fond adaptatif selon le device détecté ou forcé */
+    body[data-device='desktop'] {
+      --rb-bg-image:
+        radial-gradient(circle at 12% 14%, rgba(59, 130, 246, 0.24), transparent 42%),
+        radial-gradient(circle at 88% 18%, rgba(14, 165, 233, 0.16), transparent 40%),
+        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.12), transparent 48%),
+        linear-gradient(160deg, #020617 0%, #0b1224 55%, #020617 100%);
+      --rb-grid-opacity: 0.24;
+    }
+
+    body[data-device='tablet'] {
+      --rb-bg-image:
+        radial-gradient(circle at 20% 10%, rgba(99, 102, 241, 0.24), transparent 48%),
+        radial-gradient(circle at 85% 80%, rgba(20, 184, 166, 0.18), transparent 46%),
+        linear-gradient(155deg, #050816 0%, #0f172a 60%, #091326 100%);
+      --rb-grid-opacity: 0.16;
+    }
+
+    body[data-device='mobile'] {
+      --rb-bg-image:
+        radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.28), transparent 52%),
+        radial-gradient(circle at 80% 90%, rgba(16, 185, 129, 0.16), transparent 48%),
+        linear-gradient(180deg, #020617 0%, #090f1d 100%);
+      --rb-grid-opacity: 0.08;
+    }
+
+    .rb-backdrop {
+      background-image: var(--rb-bg-image);
+      position: relative;
+    }
+
+    .rb-backdrop::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: var(--rb-grid-opacity);
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.09) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.09) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+
+    .rb-content {
+      position: relative;
+      z-index: 1;
+    }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
+<body data-device="desktop" class="rb-backdrop min-h-screen text-slate-100 antialiased selection:bg-blue-500/30">
+  <div class="rb-content max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
-  <!-- ÉCRAN DE CONNEXION -->
-  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-xl">
-      <div class="mb-6">
-        <div class="text-xs uppercase tracking-widest text-blue-400 font-semibold mb-1">RB.OS</div>
-        <h1 class="text-2xl font-bold">Connexion</h1>
-        <p class="text-sm text-slate-400 mt-1">Accède à ton espace personnel connecté à Supabase.</p>
+    <!-- Top Header -->
+    <header class="bg-slate-900/85 backdrop-blur border border-slate-800 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-blue-400">
+          <i data-lucide="activity" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight text-white">RB.OS</h1>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">V2 Cloud</span>
+          </div>
+          <p id="device-badge" class="text-xs text-slate-400">Détection device…</p>
+        </div>
       </div>
 
-      <form id="login-form" class="space-y-4">
-        <div>
-          <label class="block text-xs font-medium text-slate-400 mb-1" for="login-email">Email</label>
-          <input
-            id="login-email"
-            type="email"
-            required
-            placeholder="ton-email@exemple.com"
-            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-medium text-slate-400 mb-1" for="login-password">Mot de passe</label>
-          <input
-            id="login-password"
-            type="password"
-            required
-            placeholder="••••••••"
-            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500"
-          />
-        </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Sélecteur mode fond / device -->
+        <label class="flex items-center gap-1.5 text-xs text-slate-400 bg-slate-950/80 border border-slate-700/80 rounded-lg px-2.5 py-1.5">
+          <i data-lucide="monitor-smartphone" class="w-3.5 h-3.5 text-slate-400"></i>
+          <select id="device-mode" class="bg-transparent text-slate-200 focus:outline-none">
+            <option value="auto" class="bg-slate-900">Fond : Auto</option>
+            <option value="desktop" class="bg-slate-900">PC / Desktop</option>
+            <option value="tablet" class="bg-slate-900">Tablette</option>
+            <option value="mobile" class="bg-slate-900">Mobile</option>
+          </select>
+        </label>
 
-        <button
-          id="login-btn"
-          type="submit"
-          class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-2.5 rounded-lg text-sm transition"
-        >
-          Se connecter
-        </button>
-
-        <p id="auth-error" class="text-sm text-red-400 hidden"></p>
-      </form>
-    </div>
-  </div>
-
-  <!-- APPLICATION PRINCIPALE -->
-  <div id="app-screen" class="hidden min-h-screen flex flex-col">
-    <!-- Topbar -->
-    <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur sticky top-0 z-10">
-      <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <span class="text-lg font-bold tracking-tight">RB<span class="text-blue-500">.OS</span></span>
-          <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-            Supabase connecté
-          </span>
-        </div>
-        <div class="flex items-center gap-4">
-          <span id="user-email" class="text-xs text-slate-400 hidden sm:inline"></span>
-          <button
-            id="logout-btn"
-            class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition"
-          >
+        <div id="auth-controls" class="hidden items-center gap-2">
+          <span id="user-email" class="text-xs text-slate-300 bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-1.5"></span>
+          <button id="refresh-all-btn" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition flex items-center gap-1.5">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            Actualiser
+          </button>
+          <button id="logout-btn" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-red-500/40 text-red-300 hover:bg-red-500/10 transition flex items-center gap-1.5">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
             Déconnexion
           </button>
         </div>
       </div>
     </header>
 
-    <!-- Contenu -->
-    <main class="max-w-6xl w-full mx-auto px-6 py-8 space-y-8 flex-1">
-      <!-- En-tête de section -->
-      <div class="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 class="text-2xl font-bold">Poids &amp; Composition</h2>
-          <p id="last-updated" class="text-sm text-slate-400 mt-1">Chargement des données…</p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <button
-            id="btn-refresh"
-            class="text-xs px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 transition"
-          >
-            Actualiser
-          </button>
-          <button
-            id="btn-load-baseline"
-            class="text-xs px-3 py-2 rounded-lg border border-blue-500/40 text-blue-300 hover:bg-blue-500/10 transition"
-          >
-            Pré-remplir 15/12/2026
-          </button>
-          <button
-            id="btn-reset-form"
-            class="text-xs px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 transition"
-          >
-            Formulaire à 0
-          </button>
-        </div>
+    <!-- Auth Gate -->
+    <section id="auth-section" class="max-w-md mx-auto bg-slate-900/90 backdrop-blur border border-slate-800 rounded-2xl p-6 space-y-4">
+      <div class="space-y-1">
+        <h2 class="text-base font-semibold text-white">Connexion RB.OS</h2>
+        <p class="text-xs text-slate-400">Authentification Supabase requise pour accéder à tes données privées.</p>
       </div>
 
-      <!-- Hadith du jour -->
-<section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-  <div class="flex items-center justify-between">
-    <div>
-      <h3 class="text-sm font-semibold text-slate-200">Hadith du jour</h3>
-      <p id="hadith-meta" class="text-xs text-slate-400">Chargement…</p>
-    </div>
-    <button
-      id="hadith-next"
-      type="button"
-      class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition"
-    >
-      Suivant
-    </button>
-  </div>
-  <p
-    id="hadith-text"
-    dir="rtl"
-    class="font-amiri text-2xl md:text-3xl leading-loose text-right text-slate-100 py-2"
-  >
-    —
-  </p>
-</section>
+      <form id="login-form" class="space-y-3">
+        <label class="flex flex-col text-xs text-slate-400 gap-1">
+          Email
+          <input id="login-email" type="email" required autocomplete="email" placeholder="toi@exemple.com"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500" />
+        </label>
+        <label class="flex flex-col text-xs text-slate-400 gap-1">
+          Mot de passe
+          <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500" />
+        </label>
+        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-2.5 rounded-lg text-sm transition">
+          Se connecter
+        </button>
+      </form>
+      <p id="auth-status" class="text-xs text-slate-400 min-h-[1rem]"></p>
+    </section>
 
-      <!-- 8 Cartes de métriques cliquables -->
-      <section id="metrics-grid" class="grid grid-cols-2 md:grid-cols-4 gap-4"></section>
+    <!-- Main Dashboard -->
+    <main id="app-section" class="hidden space-y-6">
 
-      <!-- Graphique -->
-      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-        <div class="flex items-center justify-between mb-4">
-          <h3 id="chart-title" class="text-sm font-semibold text-slate-200">Évolution : Poids (kg)</h3>
-          <span id="chart-count" class="text-xs text-slate-400">0 mesure</span>
+      <!-- Active Period Banner -->
+      <div id="active-period-banner" class="hidden bg-amber-500/10 border border-amber-500/30 text-amber-200 rounded-xl px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <i data-lucide="calendar-check" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          <span id="active-period-text"></span>
         </div>
-        <div class="h-64">
-          <canvas id="metrics-chart"></canvas>
+        <span id="active-period-dates" class="text-amber-300/80 font-mono"></span>
+      </div>
+
+      <!-- 1. Hadith du jour (10 aléatoires/jour) -->
+      <section class="bg-slate-900/85 backdrop-blur border border-slate-800 rounded-2xl p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="book-open" class="w-4 h-4 text-emerald-400"></i>
+            <div>
+              <h2 class="text-sm font-semibold text-slate-100">Hadith du jour</h2>
+              <p id="hadith-meta" class="text-xs text-slate-400">Chargement…</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="hadith-prev" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition">
+              Précédent
+            </button>
+            <button id="hadith-next" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition">
+              Suivant
+            </button>
+            <button id="hadith-redraw" type="button" title="Forcer un nouveau tirage de 10 hadiths" class="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10 transition">
+              Nouveau tirage
+            </button>
+          </div>
         </div>
+        <p id="hadith-text" dir="rtl" class="font-amiri text-2xl sm:text-3xl leading-loose text-right text-slate-100 py-2 border-t border-slate-800/80">
+          —
+        </p>
       </section>
 
-      <!-- Formulaire de saisie (upsert) -->
-      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-        <h3 class="text-sm font-semibold text-slate-200 mb-4">Ajouter / Mettre à jour une pesée</h3>
-        <form id="metric-form" class="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <!-- 2. Poids & Composition (body_metrics) -->
+      <section class="bg-slate-900/85 backdrop-blur border border-slate-800 rounded-2xl p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-white">Poids &amp; Composition corporelle</h2>
+            <p class="text-xs text-slate-400">Clique sur une carte pour basculer le graphique • Upsert par date.</p>
+          </div>
+          <span id="metrics-count" class="text-xs text-slate-400">0 mesure</span>
+        </div>
+
+        <!-- 8 KPI Cards -->
+        <div id="kpi-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+        <!-- Chart -->
+        <div class="bg-slate-950/75 border border-slate-800/90 rounded-xl p-4 h-72">
+          <canvas id="metrics-chart"></canvas>
+        </div>
+
+        <!-- Form -->
+        <form id="metric-form" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <label class="flex flex-col text-xs text-slate-400 gap-1">
             Date
-            <input id="f-date" type="date" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+            <input id="m-date" type="date" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
           </label>
           <label class="flex flex-col text-xs text-slate-400 gap-1">
             Poids (kg)
-            <input id="f-weight" type="number" step="0.1" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+            <input id="m-weight" type="number" step="0.1" placeholder="100.9" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
           </label>
           <label class="flex flex-col text-xs text-slate-400 gap-1">
             IMC
-            <input id="f-bmi" type="number" step="0.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+            <input id="m-bmi" type="number" step="0.1" placeholder="32.9" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
           </label>
           <label class="flex flex-col text-xs text-slate-400 gap-1">
             Graisse (%)
-            <input id="f-fat" type="number" step="0.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-          </label>
-          <label class="flex flex-col text-xs text-slate-400 gap-1">
-            Eau (%)
-            <input id="f-water" type="number" step="0.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-          </label>
-          <label class="flex flex-col text-xs text-slate-400 gap-1">
-            Protéines (%)
-            <input id="f-protein" type="number" step="0.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-          </label>
-          <label class="flex flex-col text-xs text-slate-400 gap-1">
-            Métabolisme (kcal)
-            <input id="f-bmr" type="number" step="1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+            <input id="m-fat" type="number" step="0.1" placeholder="34.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
           </label>
           <label class="flex flex-col text-xs text-slate-400 gap-1">
             Graisse viscérale
-            <input id="f-visceral" type="number" step="1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+            <input id="m-visceral" type="number" step="1" placeholder="15" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Métabolisme (kcal)
+            <input id="m-bmr" type="number" step="1" placeholder="1914" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Eau (%)
+            <input id="m-water" type="number" step="0.1" placeholder="47.0" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Protéines (%)
+            <input id="m-protein" type="number" step="0.1" placeholder="15.4" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
           </label>
           <label class="flex flex-col text-xs text-slate-400 gap-1">
             Muscle (kg)
-            <input id="f-muscle" type="number" step="0.01" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+            <input id="m-muscle" type="number" step="0.1" placeholder="63.0" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
           </label>
-          <div class="flex items-end">
-            <button
-              id="btn-save"
-              type="submit"
-              class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg text-sm transition"
-            >
+          <div class="flex items-end gap-2">
+            <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg text-sm transition">
               Enregistrer
+            </button>
+            <button id="m-reset" type="button" class="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs">
+              Reset
             </button>
           </div>
         </form>
-        <p id="form-status" class="text-xs text-slate-400 mt-3"></p>
+
+        <p id="metric-status" class="text-xs text-slate-400 min-h-[1rem]"></p>
+
+        <!-- History Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="py-2 pr-3">Date</th>
+                <th class="py-2 pr-3">Poids</th>
+                <th class="py-2 pr-3">IMC</th>
+                <th class="py-2 pr-3">Graisse</th>
+                <th class="py-2 pr-3">Viscérale</th>
+                <th class="py-2 pr-3">BMR</th>
+                <th class="py-2 pr-3">Eau</th>
+                <th class="py-2 pr-3">Prot.</th>
+                <th class="py-2 pr-3">Muscle</th>
+                <th class="py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="metrics-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
       </section>
 
-      <!-- Historique des pesées -->
-<section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-  <div class="flex items-center justify-between mb-4">
-    <h3 class="text-sm font-semibold text-slate-200">Historique des pesées</h3>
-    <span id="history-count" class="text-xs text-slate-400">0 ligne</span>
-  </div>
-  <div class="overflow-x-auto">
-    <table class="w-full text-left text-xs border-collapse">
-      <thead>
-        <tr class="border-b border-slate-800 text-slate-400">
-          <th class="py-2 pr-3">Date</th>
-          <th class="py-2 pr-3">Poids</th>
-          <th class="py-2 pr-3">Muscle</th>
-          <th class="py-2 pr-3">Graisse</th>
-          <th class="py-2 pr-3">IMC</th>
-          <th class="py-2 text-right">Actions</th>
-        </tr>
-      </thead>
-      <tbody id="history-body" class="divide-y divide-slate-800/70"></tbody>
-    </table>
-  </div>
-</section>
+      <!-- 3. Périodes spéciales (special_periods) -->
+      <section class="bg-slate-900/85 backdrop-blur border border-slate-800 rounded-2xl p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Périodes spéciales</h2>
+            <p class="text-xs text-slate-400">Déplacements, récupération, sèche ou blocs spécifiques.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="period-filter" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+              <option value="all">Toutes catégories</option>
+              <option value="travel">Voyage</option>
+              <option value="recovery">Récupération</option>
+              <option value="cut">Sèche / Cut</option>
+              <option value="other">Autre</option>
+            </select>
+            <span id="periods-count" class="text-xs text-slate-400">0 période</span>
+          </div>
+        </div>
 
-      <!-- Périodes spéciales -->
-<section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div>
-      <h3 class="text-sm font-semibold text-slate-200">Périodes spéciales</h3>
-      <p class="text-xs text-slate-400">Voyages, récupérations, blocs de sèche ou contraintes.</p>
-    </div>
-    <span id="periods-count" class="text-xs text-slate-400">0 période</span>
-  </div>
+        <form id="period-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <input id="p-id" type="hidden" />
+          <label class="flex flex-col text-xs text-slate-400 gap-1 lg:col-span-2">
+            Titre
+            <input id="p-title" type="text" required placeholder="Ex. Post-marathon recovery / Déplacement Maroc"
+              class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Début
+            <input id="p-start" type="date" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Fin
+            <input id="p-end" type="date" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Catégorie
+            <select id="p-category" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100">
+              <option value="travel">Voyage</option>
+              <option value="recovery">Récupération</option>
+              <option value="cut">Sèche / Cut</option>
+              <option value="other" selected>Autre</option>
+            </select>
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1 sm:col-span-2 lg:col-span-4">
+            Notes
+            <input id="p-notes" type="text" placeholder="Contexte, contraintes alimentaires, adaptation sport..."
+              class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <div class="flex items-end gap-2">
+            <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg text-sm transition">
+              Sauvegarder
+            </button>
+            <button id="p-reset" type="button" class="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs">
+              Reset
+            </button>
+          </div>
+        </form>
 
-  <form id="period-form" class="grid grid-cols-1 md:grid-cols-5 gap-3">
-    <input id="p-id" type="hidden" />
-    <label class="flex flex-col text-xs text-slate-400 gap-1 md:col-span-2">
-      Titre
-      <input id="p-title" type="text" required placeholder="Ex. Déplacement Maroc / Récup marathon"
-        class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-    </label>
-    <label class="flex flex-col text-xs text-slate-400 gap-1">
-      Début
-      <input id="p-start" type="date" required
-        class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-    </label>
-    <label class="flex flex-col text-xs text-slate-400 gap-1">
-      Fin
-      <input id="p-end" type="date" required
-        class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-    </label>
-    <label class="flex flex-col text-xs text-slate-400 gap-1">
-      Catégorie
-      <select id="p-category" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100">
-        <option value="travel">Voyage</option>
-        <option value="recovery">Récupération</option>
-        <option value="cut">Sèche / Recomp</option>
-        <option value="other">Autre</option>
-      </select>
-    </label>
-    <label class="flex flex-col text-xs text-slate-400 gap-1 md:col-span-4">
-      Notes
-      <input id="p-notes" type="text" placeholder="Optionnel"
-        class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-    </label>
-    <div class="flex items-end gap-2">
-      <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg text-sm transition">
-        Enregistrer
-      </button>
-      <button id="p-cancel" type="button" class="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs">
-        Reset
-      </button>
-    </div>
-  </form>
+        <p id="period-status" class="text-xs text-slate-400 min-h-[1rem]"></p>
 
-  <p id="period-status" class="text-xs text-slate-400"></p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="py-2 pr-3">Titre</th>
+                <th class="py-2 pr-3">Période</th>
+                <th class="py-2 pr-3">Catégorie</th>
+                <th class="py-2 pr-3">Notes</th>
+                <th class="py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="periods-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </section>
 
-  <div class="overflow-x-auto">
-    <table class="w-full text-left text-xs border-collapse">
-      <thead>
-        <tr class="border-b border-slate-800 text-slate-400">
-          <th class="py-2 pr-3">Période</th>
-          <th class="py-2 pr-3">Titre</th>
-          <th class="py-2 pr-3">Catégorie</th>
-          <th class="py-2 pr-3">Notes</th>
-          <th class="py-2 text-right">Actions</th>
-        </tr>
-      </thead>
-      <tbody id="periods-body" class="divide-y divide-slate-800/70"></tbody>
-    </table>
-  </div>
-</section>
+      <!-- 4. Logs quotidiens (daily_logs) -->
+      <section class="bg-slate-900/85 backdrop-blur border border-slate-800 rounded-2xl p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Logs quotidiens</h2>
+            <p id="logs-summary" class="text-xs text-slate-400">Suivi journalier : calories, sport, énergie et notes.</p>
+          </div>
+          <span id="logs-count" class="text-xs text-slate-400">0 log</span>
+        </div>
 
-<!-- Logs quotidiens -->
-<section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div>
-      <h3 class="text-sm font-semibold text-slate-200">Logs quotidiens</h3>
-      <p class="text-xs text-slate-400">Suivi journalier : calories, sport, énergie et notes.</p>
-    </div>
-    <span id="logs-count" class="text-xs text-slate-400">0 log</span>
-  </div>
+        <form id="log-form" class="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Date
+            <input id="l-date" type="date" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Calories (kcal)
+            <input id="l-calories" type="number" step="10" placeholder="2000" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Sport
+            <select id="l-sport" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100">
+              <option value="none">Repos</option>
+              <option value="run">Course</option>
+              <option value="strength">Renfo / Salle</option>
+              <option value="other">Autre</option>
+            </select>
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Énergie (1–5)
+            <input id="l-energy" type="number" min="1" max="5" step="1" placeholder="4" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <div class="flex items-end gap-2">
+            <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg text-sm transition">
+              Enregistrer
+            </button>
+            <button id="l-reset" type="button" class="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs">
+              Reset
+            </button>
+          </div>
+          <label class="flex flex-col text-xs text-slate-400 gap-1 col-span-2 md:col-span-5">
+            Notes
+            <input id="l-notes" type="text" placeholder="Ressenti, séance, écart ou contexte du jour..." class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+        </form>
 
-  <form id="log-form" class="grid grid-cols-2 md:grid-cols-5 gap-3">
-    <label class="flex flex-col text-xs text-slate-400 gap-1">
-      Date
-      <input id="l-date" type="date" required
-        class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-    </label>
-    <label class="flex flex-col text-xs text-slate-400 gap-1">
-      Calories (kcal)
-      <input id="l-calories" type="number" step="10" placeholder="2000"
-        class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-    </label>
-    <label class="flex flex-col text-xs text-slate-400 gap-1">
-      Sport
-      <select id="l-sport" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100">
-        <option value="none">Repos</option>
-        <option value="run">Course</option>
-        <option value="strength">Renfo / Salle</option>
-        <option value="other">Autre</option>
-      </select>
-    </label>
-    <label class="flex flex-col text-xs text-slate-400 gap-1">
-      Énergie (1–5)
-      <input id="l-energy" type="number" min="1" max="5" step="1" placeholder="4"
-        class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-    </label>
-    <div class="flex items-end gap-2">
-      <button type="submit" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg text-sm transition">
-        Enregistrer
-      </button>
-      <button id="l-reset" type="button" class="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs">
-        Reset
-      </button>
-    </div>
-    <label class="flex flex-col text-xs text-slate-400 gap-1 col-span-2 md:col-span-5">
-      Notes
-      <input id="l-notes" type="text" placeholder="Ressenti, séance, écart ou contexte du jour..."
-        class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
-    </label>
-  </form>
+        <p id="log-status" class="text-xs text-slate-400 min-h-[1rem]"></p>
 
-  <p id="log-status" class="text-xs text-slate-400"></p>
-
-  <div class="overflow-x-auto">
-    <table class="w-full text-left text-xs border-collapse">
-      <thead>
-        <tr class="border-b border-slate-800 text-slate-400">
-          <th class="py-2 pr-3">Date</th>
-          <th class="py-2 pr-3">Calories</th>
-          <th class="py-2 pr-3">Sport</th>
-          <th class="py-2 pr-3">Énergie</th>
-          <th class="py-2 pr-3">Notes</th>
-          <th class="py-2 text-right">Actions</th>
-        </tr>
-      </thead>
-      <tbody id="logs-body" class="divide-y divide-slate-800/70"></tbody>
-    </table>
-  </div>
-</section>
-
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400">
+                <th class="py-2 pr-3">Date</th>
+                <th class="py-2 pr-3">Calories</th>
+                <th class="py-2 pr-3">Sport</th>
+                <th class="py-2 pr-3">Énergie</th>
+                <th class="py-2 pr-3">Notes</th>
+                <th class="py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="logs-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </section>
     </main>
   </div>
 
-  <script src="./app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
