@@ -396,6 +396,7 @@ function showApp(user) {
   userEmailEl.textContent = user.email || '';
   authScreen.classList.add('hidden');
   appScreen.classList.remove('hidden');
+  loadHadiths();
   loadMetrics();
   loadPeriods();
   loadDailyLogs();
@@ -619,4 +620,56 @@ logsBody.addEventListener('click', async (e) => {
     setLogStatus(`Log du ${delDate} supprimé.`);
     await loadDailyLogs();
   }
+});
+
+// =========================================================
+// RB.OS — Hadiths (rotation quotidienne + suivant)
+// =========================================================
+let hadiths = [];
+let hadithIndex = 0;
+
+const hadithText = document.getElementById('hadith-text');
+const hadithMeta = document.getElementById('hadith-meta');
+
+function renderHadith() {
+  if (!hadiths.length) {
+    hadithText.textContent = 'Aucun hadith en base.';
+    hadithMeta.textContent = '';
+    return;
+  }
+  const h = hadiths[hadithIndex % hadiths.length];
+  hadithText.textContent = h.arabic;
+  const parts = [];
+  if (h.topic) parts.push(h.topic);
+  if (h.source) parts.push(h.source);
+  hadithMeta.textContent = parts.join(' • ') || 'RB.OS';
+}
+
+async function loadHadiths() {
+  if (!currentUser) return;
+  const { data, error } = await sb
+    .from('hadiths')
+    .select('id, arabic, topic, source')
+    .order('id', { ascending: true });
+
+  if (error) {
+    hadithMeta.textContent = `Erreur : ${error.message}`;
+    return;
+  }
+
+  hadiths = data || [];
+  if (hadiths.length) {
+    // Rotation déterministe selon le jour de l'année
+    const dayOfYear = Math.floor(
+      (Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000
+    );
+    hadithIndex = dayOfYear % hadiths.length;
+  }
+  renderHadith();
+}
+
+document.getElementById('hadith-next').addEventListener('click', () => {
+  if (!hadiths.length) return;
+  hadithIndex = (hadithIndex + 1) % hadiths.length;
+  renderHadith();
 });
