@@ -248,6 +248,7 @@ async function loadMetrics() {
 
   renderCards();
   renderChart();
+  renderHistory();
 }
 
 function showApp(user) {
