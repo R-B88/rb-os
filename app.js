@@ -2,8 +2,8 @@
 // RB.OS — Configuration Supabase
 // À récupérer dans : Supabase -> Project Settings -> API
 // =========================================================
-const SUPABASE_URL = 'https://TON-PROJECT-REF.supabase.co';
-const SUPABASE_ANON_KEY = 'TA_CLE_ANON_PUBLIQUE';
+const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_2kp8HNiHhqWJ5eMT0PeJtQ_bLkr1Ysu';
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
