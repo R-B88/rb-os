@@ -3,1396 +3,192 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RB.OS — Personal Operating System</title>
+  <title>RB.OS — Pilotage Personnel</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS, Chart.js, Lucide, Supabase SDK -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-          },
-          colors: {
-            accent: {
-              DEFAULT: '#10b981',
-              hover: '#059669',
-            }
-          }
-        }
-      }
-    };
-  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <style>
-    :root {
-      --bg-app: #f8f9fa;
-      --bg-surface: #ffffff;
-      --bg-subtle: #f1f3f5;
-      --border: #e5e7eb;
-      --text-primary: #0f172a;
-      --text-secondary: #64748b;
-      --text-muted: #94a3b8;
-      --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
-    }
-
-    html.dark {
-      --bg-app: #09090b;
-      --bg-surface: #121215;
-      --bg-subtle: #1a1a1f;
-      --border: rgba(255, 255, 255, 0.08);
-      --text-primary: #f4f4f5;
-      --text-secondary: #a1a1aa;
-      --text-muted: #71717a;
-      --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.25);
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      background-color: var(--bg-app);
-      color: var(--text-primary);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      transition: background-color 0.25s ease, color 0.25s ease;
-    }
-
-    .surface {
-      background-color: var(--bg-surface);
-      border: 1px solid var(--border);
-      box-shadow: var(--card-shadow);
-    }
-
-    .surface-subtle {
-      background-color: var(--bg-subtle);
-      border: 1px solid var(--border);
-    }
-
-    .border-theme {
-      border-color: var(--border);
-    }
-
-    .text-theme-primary { color: var(--text-primary); }
-    .text-theme-secondary { color: var(--text-secondary); }
-    .text-theme-muted { color: var(--text-muted); }
-
-    .nav-btn {
-      transition: all 0.18s ease;
-      color: var(--text-secondary);
-    }
-    .nav-btn:hover {
-      background-color: var(--bg-subtle);
-      color: var(--text-primary);
-    }
-    .nav-btn.active {
-      background-color: var(--bg-subtle);
-      color: var(--text-primary);
-      font-weight: 600;
-      box-shadow: inset 0 0 0 1px var(--border);
-    }
-
-    .metric-card {
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    .metric-card:hover {
-      transform: translateY(-2px);
-      border-color: rgba(16, 185, 129, 0.45);
-    }
-    .metric-card.active {
-      border-color: #10b981;
-      box-shadow: 0 0 0 1px #10b981, 0 8px 24px rgba(16, 185, 129, 0.12);
-    }
-
-    /* Smooth scrollbar */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.25); border-radius: 999px; }
-
-    .fade-in {
-      animation: fadeIn 0.24s ease-out;
-    }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* Authentic Arabic Hadith Typography */
-    .font-arabic {
-      font-family: 'Amiri', 'Traditional Arabic', serif;
-      line-height: 2;
-      letter-spacing: 0;
-    }
+    body { font-family: 'Inter', sans-serif; }
+    .font-amiri { font-family: 'Amiri', serif; }
   </style>
-  
-  /* Script SupaBase */
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  
 </head>
-<body class="min-h-screen flex flex-col md:flex-row">
+<body class="bg-slate-950 text-slate-100 min-h-screen">
 
-  <!-- Toast container -->
-  <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+  <!-- ÉCRAN DE CONNEXION -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-xl">
+      <div class="mb-6">
+        <div class="text-xs uppercase tracking-widest text-blue-400 font-semibold mb-1">RB.OS</div>
+        <h1 class="text-2xl font-bold">Connexion</h1>
+        <p class="text-sm text-slate-400 mt-1">Accède à ton espace personnel connecté à Supabase.</p>
+      </div>
 
-  <!-- Desktop Sidebar -->
-  <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 surface border-r border-theme z-30">
-    <div class="p-6 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 font-bold text-sm tracking-tight">
-          RB
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-400 mb-1" for="login-email">Email</label>
+          <input
+            id="login-email"
+            type="email"
+            required
+            placeholder="ton-email@exemple.com"
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500"
+          />
         </div>
         <div>
-          <div class="font-semibold text-sm tracking-tight text-theme-primary leading-none">RB.OS</div>
-          <div class="text-[11px] text-theme-muted mt-1">Personal Tracking</div>
+          <label class="block text-xs font-medium text-slate-400 mb-1" for="login-password">Mot de passe</label>
+          <input
+            id="login-password"
+            type="password"
+            required
+            placeholder="••••••••"
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500"
+          />
         </div>
-      </div>
-    </div>
 
-    <nav class="flex-1 px-3 space-y-1 overflow-y-auto" id="desktop-nav">
-      <!-- Populated by JS -->
-    </nav>
-
-    <!-- Bottom Theme Switcher & Admin Status -->
-    <div class="p-4 border-t border-theme space-y-3">
-      <div class="surface-subtle rounded-xl p-1 flex items-center justify-between text-xs" id="theme-switcher-desktop">
-        <button data-theme-choice="system" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Système">
-          <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
+        <button
+          id="login-btn"
+          type="submit"
+          class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-2.5 rounded-lg text-sm transition"
+        >
+          Se connecter
         </button>
-        <button data-theme-choice="light" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Clair">
-          <i data-lucide="sun" class="w-3.5 h-3.5"></i>
-        </button>
-        <button data-theme-choice="dark" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Sombre">
-          <i data-lucide="moon" class="w-3.5 h-3.5"></i>
-        </button>
-      </div>
-      <button onclick="openLockModal()" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-theme-secondary hover:text-theme-primary surface-subtle transition">
-        <span class="flex items-center gap-2"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Verrouiller</span>
-        <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 font-medium">Admin</span>
-      </button>
-    </div>
-  </aside>
 
-  <!-- Mobile Header -->
-  <header class="md:hidden sticky top-0 z-30 surface border-b border-theme px-4 py-3 flex items-center justify-between">
-    <div class="flex items-center gap-2.5">
-      <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 font-bold text-xs">
-        RB
-      </div>
-      <span class="font-semibold text-sm tracking-tight text-theme-primary">RB.OS</span>
-    </div>
-    <div class="flex items-center gap-2">
-      <button id="mobile-theme-cycle" class="p-2 rounded-lg surface-subtle text-theme-secondary" aria-label="Changer de thème">
-        <i data-lucide="sun-moon" class="w-4 h-4"></i>
-      </button>
-      <button onclick="openLockModal()" class="p-2 rounded-lg surface-subtle text-theme-secondary" aria-label="Verrouiller">
-        <i data-lucide="lock" class="w-4 h-4"></i>
-      </button>
-    </div>
-  </header>
-
-  <!-- Main Content -->
-  <main class="flex-1 md:ml-64 pb-24 md:pb-12">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10" id="app-content">
-      <!-- Dynamic view rendered here -->
-    </div>
-  </main>
-
-  <!-- Mobile Bottom Navigation -->
-  <nav class="md:hidden fixed bottom-0 inset-x-0 surface border-t border-theme z-30 px-2 py-2 flex items-center justify-around" id="mobile-nav">
-    <!-- Populated by JS -->
-  </nav>
-
-  <!-- Day Detail Drawer (Agenda) -->
-  <div id="day-drawer-backdrop" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-40 hidden" onclick="closeDayDrawer()"></div>
-  <div id="day-drawer" class="fixed top-0 right-0 h-full w-full max-w-md surface border-l border-theme z-50 transform translate-x-full transition-transform duration-250 ease-out flex flex-col">
-    <div class="p-5 border-b border-theme flex items-center justify-between">
-      <div>
-        <div class="text-xs uppercase tracking-wider text-theme-muted font-medium">Historique</div>
-        <h3 id="drawer-date-title" class="text-lg font-semibold text-theme-primary mt-0.5">—</h3>
-      </div>
-      <button onclick="closeDayDrawer()" class="p-2 rounded-xl surface-subtle text-theme-secondary hover:text-theme-primary">
-        <i data-lucide="x" class="w-4 h-4"></i>
-      </button>
-    </div>
-    <div id="drawer-content" class="flex-1 overflow-y-auto p-5 space-y-5"></div>
-  </div>
-
-  <!-- Admin Lock Modal -->
-  <div id="lock-modal" class="fixed inset-0 bg-black/60 backdrop-blur-md z-50 hidden items-center justify-center p-4">
-    <div class="surface rounded-3xl w-full max-w-sm p-7 space-y-5 fade-in">
-      <div class="flex flex-col items-center text-center">
-        <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 mb-3">
-          <i data-lucide="shield-check" class="w-6 h-6"></i>
-        </div>
-        <h2 class="text-lg font-semibold text-theme-primary">RB.OS — Accès Admin</h2>
-        <p class="text-xs text-theme-muted mt-1">Espace personnel sécurisé</p>
-      </div>
-
-      <div id="lock-login-view" class="space-y-3.5">
-        <div>
-          <label class="block text-xs text-theme-secondary mb-1">Email</label>
-          <input type="email" value="rabii@rb.os" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-sm text-theme-primary focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-        </div>
-        <div>
-          <label class="block text-xs text-theme-secondary mb-1">Mot de passe</label>
-          <input type="password" id="lock-pwd" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-sm text-theme-primary focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-        </div>
-        <button onclick="unlockDemo()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-medium text-sm transition">
-          Déverrouiller
-        </button>
-        <button onclick="toggleSecretQuestion(true)" class="w-full text-xs text-theme-secondary hover:text-emerald-500 transition">
-          Mot de passe oublié / Question secrète
-        </button>
-      </div>
-
-      <div id="lock-secret-view" class="hidden space-y-3.5">
-        <div class="p-3.5 rounded-xl surface-subtle text-xs text-theme-secondary">
-          <span class="font-semibold text-theme-primary block mb-1">Question secrète :</span>
-          Quel est ton objectif de poids final en 2027 ?
-        </div>
-        <input type="text" id="secret-answer" placeholder="Ex: 90" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-sm text-theme-primary focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-        <button onclick="verifySecret()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-medium text-sm transition">
-          Valider & Déverrouiller
-        </button>
-        <button onclick="toggleSecretQuestion(false)" class="w-full text-xs text-theme-secondary hover:text-theme-primary transition">
-          Retour à la connexion
-        </button>
-      </div>
+        <p id="auth-error" class="text-sm text-red-400 hidden"></p>
+      </form>
     </div>
   </div>
 
-  <script>
-    // =====================================================
-    // THEME ENGINE (System / Light / Dark)
-    // =====================================================
-    const THEME_KEY = 'rb_os_theme_pref';
-    let currentThemePref = localStorage.getItem(THEME_KEY) || 'system';
-
-    function applyTheme(pref) {
-      currentThemePref = pref;
-      localStorage.setItem(THEME_KEY, pref);
-      const isDark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      document.documentElement.classList.toggle('dark', isDark);
-
-      document.querySelectorAll('[data-theme-choice]').forEach(btn => {
-        const active = btn.dataset.themeChoice === pref;
-        btn.classList.toggle('bg-emerald-500/15', active);
-        btn.classList.toggle('text-emerald-500', active);
-        btn.classList.toggle('font-medium', active);
-        btn.classList.toggle('text-theme-secondary', !active);
-      });
-
-      if (window.activeChart) {
-        updateChartTheme();
-      }
-    }
-
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      if (currentThemePref === 'system') applyTheme('system');
-    });
-
-    document.querySelectorAll('[data-theme-choice]').forEach(btn => {
-      btn.addEventListener('click', () => applyTheme(btn.dataset.themeChoice));
-    });
-
-    document.getElementById('mobile-theme-cycle').addEventListener('click', () => {
-      const order = ['system', 'light', 'dark'];
-      const next = order[(order.indexOf(currentThemePref) + 1) % order.length];
-      applyTheme(next);
-      showToast(`Thème : ${next === 'system' ? 'Système' : next === 'light' ? 'Clair' : 'Sombre'}`);
-    });
-
-    // =====================================================
-    // STATE & MOCK DATA (December 2026)
-    // =====================================================
-    const STORAGE_KEY = 'rb_os_v2_data';
-
-    /**
-     * Curated Authentic Arabic Hadiths — V1 Built-in Sample
-     * Schema ready for V2 Supabase table (`hadiths`) or 500-item external JSON:
-     * { id: number, arabic: string, topic: string, source: string }
-     */
-    const HADITH_COLLECTION = [
-      {
-        id: 1,
-        arabic: 'أَحَبُّ الْأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ',
-        topic: 'Constance & Régularité (Istiqama)',
-        source: 'صحيح البخاري ومسلم'
-      },
-      {
-        id: 2,
-        arabic: 'إِنَّ اللَّهَ يُحِبُّ إِذَا عَمِلَ أَحَدُكُمْ عَمَلًا أَنْ يُتْقِنَهُ',
-        topic: 'Excellence & Maîtrise (Itqan)',
-        source: 'شعب الإيمان للبيهقي'
-      },
-      {
-        id: 3,
-        arabic: 'اغْتَنِمْ خَمْسًا قَبْلَ خَمْسٍ: شَبَابَكَ قَبْلَ هَرَمِكَ، وَصِحَّتَكَ قَبْلَ سَقَمِكَ، وَغِنَاكَ قَبْلَ فَقْرِكَ، وَفَرَاغَكَ قَبْلَ شُغْلِكَ، وَحَيَاتَكَ قَبْلَ مَوْتِكَ',
-        topic: 'Discipline & Valeur du temps',
-        source: 'المستدرك للحاكم'
-      },
-      {
-        id: 4,
-        arabic: 'الْمُؤْمِنُ الْقَوِيُّ خَيْرٌ وَأَحَبُّ إِلَى اللَّهِ مِنَ الْمُؤْمِنِ الضَّعِيفِ، وَفِي كُلٍّ خَيْرٌ، احْرِصْ عَلَى مَا يَنْفَعُكَ وَاسْتَعِنْ بِاللَّهِ وَلَا تَعْجَزْ',
-        topic: 'Force, Effort & Persévérance',
-        source: 'صحيح مسلم'
-      },
-      {
-        id: 5,
-        arabic: 'نِعْمَتَانِ مَغْبُونٌ فِيهِمَا كَثِيرٌ مِنَ النَّاسِ: الصِّحَّةُ وَالْفَرَاغُ',
-        topic: 'Santé & Temps libre',
-        source: 'صحيح البخاري'
-      },
-      {
-        id: 6,
-        arabic: 'مَنْ سَلَكَ طَرِيقًا يَلْتَمِسُ فِيهِ عِلْمًا سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقًا إِلَى الْجَنَّةِ',
-        topic: 'Apprentissage & Élévation',
-        source: 'صحيح مسلم'
-      },
-      {
-        id: 7,
-        arabic: 'إِنَّمَا الْأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى',
-        topic: 'Intention & Clarté',
-        source: 'صحيح البخاري ومسلم'
-      },
-      {
-        id: 8,
-        arabic: 'مِنْ حُسْنِ إِسْلَامِ الْمَرْءِ تَرْكُهُ مَا لَا يَعْنِيهِ',
-        topic: 'Focus 80/20 & Priorités',
-        source: 'جامع الترمذي'
-      },
-      {
-        id: 9,
-        arabic: 'اتَّقِ اللَّهَ حَيْثُمَا كُنْتَ، وَأَتْبِعِ السَّيِّئَةَ الْحَسَنَةَ تَمْحُهَا، وَخَالِقِ النَّاسَ بِخُلُقٍ حَسَنٍ',
-        topic: 'Amélioration continue (Muhasaba)',
-        source: 'جامع الترمذي'
-      },
-      {
-        id: 10,
-        arabic: 'انْظُرُوا إِلَى مَنْ أَسْفَلَ مِنْكُمْ وَلَا تَنْظُرُوا إِلَى مَنْ هُوَ فَوْقَكُمْ، فَهُوَ أَجْدَرُ أَنْ لَا تَزْدَرُوا نِعْمَةَ اللَّهِ',
-        topic: 'Gratitude & Sérénité',
-        source: 'صحيح مسلم'
-      },
-      {
-        id: 11,
-        arabic: 'لَا تَزُولُ قَدَمَا عَبْدٍ يَوْمَ الْقِيَامَةِ حَتَّى يُسْأَلَ عَنْ عُمُرِهِ فِيمَ أَفْنَاهُ، وَعَنْ عِلْمِهِ فِيمَ فَعَلَ، وَعَنْ مَالِهِ مِنْ أَيْنَ اكْتَسَبَهُ وَفِيمَ أَنْفَقَهُ، وَعَنْ جِسْمِهِ فِيمَ أَبْلَاهُ',
-        topic: 'Responsabilité & Santé du corps',
-        source: 'جامع الترمذي'
-      },
-      {
-        id: 12,
-        arabic: 'مَا مَلَأَ آدَمِيٌّ وِعَاءً شَرًّا مِنْ بَطْنٍ، بِحَسْبِ ابْنِ آدَمَ أُكُلَاتٌ يُقِمْنَ صُلْبَهُ',
-        topic: 'Modération & Nutrition',
-        source: 'جامع الترمذي'
-      },
-      {
-        id: 13,
-        arabic: 'سَدِّدُوا وَقَارِبُوا، وَاعْلَمُوا أَنْ لَنْ يُدْخِلَ أَحَدَكُمْ عَمَلُهُ الْجَنَّةَ، وَأَنَّ أَحَبَّ الْأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ',
-        topic: 'Équilibre & Anti-culpabilité',
-        source: 'صحيح البخاري'
-      },
-      {
-        id: 14,
-        arabic: 'قُلْ آمَنْتُ بِاللَّهِ فَاسْتَقِمْ',
-        topic: 'Droiture & Constance (Istiqama)',
-        source: 'صحيح مسلم'
-      },
-      {
-        id: 15,
-        arabic: 'عَجَبًا لِأَمْرِ الْمُؤْمِنِ إِنَّ أَمْرَهُ كُلَّهُ خَيْرٌ، إِنْ أَصَابَتْهُ سَرَّاءُ شَكَرَ فَكَانَ خَيْرًا لَهُ، وَإِنْ أَصَابَتْهُ ضَرَّاءُ صَبَرَ فَكَانَ خَيْرًا لَهُ',
-        topic: 'Gratitude & Résilience',
-        source: 'صحيح مسلم'
-      }
-    ];
-
-    /**
-     * Deterministic daily rotation based on YYYY-MM-DD.
-     * Guarantees the exact same hadith throughout the entire day
-     * and rotates automatically at midnight.
-     */
-    function getDailyHadith(dateStr = TODAY_STR) {
-      let hash = 0;
-      for (let i = 0; i < dateStr.length; i++) {
-        hash = ((hash << 5) - hash) + dateStr.charCodeAt(i);
-        hash |= 0; // Convert to 32-bit integer
-      }
-      const index = Math.abs(hash) % HADITH_COLLECTION.length;
-      return HADITH_COLLECTION[index];
-    }
-
-    function formatShortDateFR(dateStr) {
-      const [y, m, d] = dateStr.split('-');
-      return `${d}/${m}/${y}`;
-    }
-
-    const DEFAULT_STATE = {
-      targets: {
-        kcal: 2000,
-        protein: 165,
-        carbs: 210,
-        fat: 55,
-        water: 2.0,
-        renfoWeekly: 3,
-        courseWeekly: 3,
-        monthlyKm: 60
-      },
-      dailyLogs: {
-        '2026-12-12': { kcal: 2050, protein: 160, carbs: 215, fat: 58, water: 2.1, prayers: 5, reading: 15, adhkar: true, gratitude: 'Bonne semaine dans l’ensemble.', targetsSnapshot: { kcal: 2000, protein: 165, carbs: 210, fat: 55, water: 2.0 } },
-        '2026-12-14': { kcal: 1940, protein: 168, carbs: 198, fat: 52, water: 2.2, prayers: 5, reading: 20, adhkar: true, gratitude: 'Reprise solide dès lundi.', targetsSnapshot: { kcal: 2000, protein: 165, carbs: 210, fat: 55, water: 2.0 } },
-        '2026-12-15': { kcal: 1990, protein: 162, carbs: 205, fat: 54, water: 1.9, prayers: 5, reading: 10, adhkar: true, gratitude: 'Bon rythme pro et perso.', targetsSnapshot: { kcal: 2000, protein: 165, carbs: 210, fat: 55, water: 2.0 } },
-        '2026-12-16': { kcal: 1880, protein: 155, carbs: 190, fat: 51, water: 2.0, prayers: 4, reading: 15, adhkar: false, gratitude: 'Repos actif bien mérité.', targetsSnapshot: { kcal: 2000, protein: 165, carbs: 210, fat: 55, water: 2.0 } },
-        '2026-12-17': { kcal: 2010, protein: 170, carbs: 208, fat: 53, water: 2.3, prayers: 5, reading: 20, adhkar: true, gratitude: 'Excellente séance renfo.', targetsSnapshot: { kcal: 2000, protein: 165, carbs: 210, fat: 55, water: 2.0 } },
-        '2026-12-18': { kcal: 1960, protein: 164, carbs: 200, fat: 54, water: 2.0, prayers: 5, reading: 15, adhkar: true, gratitude: 'Fier de la régularité.', targetsSnapshot: { kcal: 2000, protein: 165, carbs: 210, fat: 55, water: 2.0 } },
-        '2026-12-19': { kcal: 1420, protein: 120, carbs: 145, fat: 38, water: 1.5, prayers: 4, reading: 10, adhkar: true, gratitude: 'Journée calme et alignée.', targetsSnapshot: { kcal: 2000, protein: 165, carbs: 210, fat: 55, water: 2.0 } }
-      },
-      workouts: [
-        { id: 1, date: '2026-12-18', type: 'Course', feeling: 4, comment: 'Endurance fondamentale 45 min, souffle facile.' },
-        { id: 2, date: '2026-12-17', type: 'Renfo', feeling: 5, comment: 'Haut du corps sur Hevy, super énergie.' },
-        { id: 3, date: '2026-12-15', type: 'Course', feeling: 3, comment: 'Sortie courte sous la pluie, content de l’avoir faite.' },
-        { id: 4, date: '2026-12-14', type: 'Renfo', feeling: 4, comment: 'Full body propre, charges maîtrisées.' },
-        { id: 5, date: '2026-12-12', type: 'Mobilité', feeling: 4, comment: 'Étirements hanches et dos 20 min.' }
-      ],
-      bodyComp: [
-        { date: '2026-11-16', weight: 102.1, bmr: 1928, fat: 34.8, muscle: 62.7, visceral: 15, bmi: 33.3, water: 46.5, protein: 15.2 },
-        { date: '2026-11-23', weight: 101.5, bmr: 1921, fat: 34.5, muscle: 62.8, visceral: 15, bmi: 33.1, water: 46.8, protein: 15.3 },
-        { date: '2026-11-30', weight: 101.2, bmr: 1917, fat: 34.3, muscle: 62.9, visceral: 15, bmi: 33.0, water: 46.9, protein: 15.3 },
-        { date: '2026-12-07', weight: 101.0, bmr: 1915, fat: 34.2, muscle: 63.0, visceral: 15, bmi: 32.9, water: 47.0, protein: 15.4 },
-        { date: '2026-12-14', weight: 100.9, bmr: 1914, fat: 34.1, muscle: 63.0, visceral: 15, bmi: 32.9, water: 47.0, protein: 15.4 }
-      ]
-    };
-
-    let state = loadState();
-    let currentView = 'home';
-    let selectedMetric = 'weight';
-    let calendarMonth = new Date(2026, 11, 1); // December 2026
-    const TODAY_STR = '2026-12-19';
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        return raw ? JSON.parse(raw) : structuredClone(DEFAULT_STATE);
-      } catch {
-        return structuredClone(DEFAULT_STATE);
-      }
-    }
-
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    }
-
-    function showToast(message) {
-      const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      toast.className = 'surface px-4 py-2.5 rounded-xl text-xs font-medium text-theme-primary flex items-center gap-2 fade-in pointer-events-auto';
-      toast.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span>${message}`;
-      container.appendChild(toast);
-      setTimeout(() => toast.remove(), 2600);
-    }
-
-    // =====================================================
-    // NAVIGATION
-    // =====================================================
-    const NAV_ITEMS = [
-      { id: 'home', label: 'Accueil', icon: 'home' },
-      { id: 'agenda', label: 'Agenda', icon: 'calendar' },
-      { id: 'daily', label: 'Quotidien', icon: 'check-circle-2' },
-      { id: 'sport', label: 'Sport', icon: 'activity' },
-      { id: 'body', label: 'Poids & Compo', icon: 'trending-down' },
-      { id: 'goals', label: 'Objectifs', icon: 'target' },
-      { id: 'settings', label: 'Paramètres', icon: 'settings' }
-    ];
-
-    function renderNav() {
-      const desktopNav = document.getElementById('desktop-nav');
-      desktopNav.innerHTML = NAV_ITEMS.map(item => `
-        <button onclick="navigate('${item.id}')" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm ${currentView === item.id ? 'active' : ''}">
-          <i data-lucide="${item.icon}" class="w-4 h-4"></i>
-          <span>${item.label}</span>
-        </button>
-      `).join('');
-
-      const mobileIds = ['home', 'agenda', 'daily', 'sport', 'body'];
-      const mobileNav = document.getElementById('mobile-nav');
-      mobileNav.innerHTML = mobileIds.map(id => {
-        const item = NAV_ITEMS.find(n => n.id === id);
-        const active = currentView === item.id;
-        return `
-          <button onclick="navigate('${item.id}')" class="flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition ${active ? 'text-emerald-500 font-medium' : 'text-theme-muted'}">
-            <i data-lucide="${item.icon}" class="w-5 h-5"></i>
-            <span class="text-[10px]">${item.id === 'body' ? 'Poids' : item.label}</span>
+  <!-- APPLICATION PRINCIPALE -->
+  <div id="app-screen" class="hidden min-h-screen flex flex-col">
+    <!-- Topbar -->
+    <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur sticky top-0 z-10">
+      <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <span class="text-lg font-bold tracking-tight">RB<span class="text-blue-500">.OS</span></span>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            Supabase connecté
+          </span>
+        </div>
+        <div class="flex items-center gap-4">
+          <span id="user-email" class="text-xs text-slate-400 hidden sm:inline"></span>
+          <button
+            id="logout-btn"
+            class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition"
+          >
+            Déconnexion
           </button>
-        `;
-      }).join('');
-    }
-
-    function navigate(view) {
-      currentView = view;
-      renderNav();
-      renderView();
-      lucide.createIcons();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    function getWeeklyCounts() {
-      // Current week: 2026-12-14 to 2026-12-20
-      const weekWorkouts = state.workouts.filter(w => w.date >= '2026-12-14' && w.date <= '2026-12-20');
-      return {
-        renfo: weekWorkouts.filter(w => w.type === 'Renfo').length,
-        course: weekWorkouts.filter(w => w.type === 'Course').length
-      };
-    }
-
-    // =====================================================
-    // VIEWS
-    // =====================================================
-    function renderView() {
-      const container = document.getElementById('app-content');
-      if (window.activeChart) {
-        window.activeChart.destroy();
-        window.activeChart = null;
-      }
-
-      if (currentView === 'home') renderHome(container);
-      else if (currentView === 'agenda') renderAgenda(container);
-      else if (currentView === 'daily') renderDaily(container);
-      else if (currentView === 'sport') renderSport(container);
-      else if (currentView === 'body') renderBody(container);
-      else if (currentView === 'goals') renderGoals(container);
-      else if (currentView === 'settings') renderSettings(container);
-    }
-
-    // 1. ACCUEIL (Ultra-épurée)
-    function renderHome(container) {
-      const todayLog = state.dailyLogs[TODAY_STR] || { kcal: 0, water: 0, targetsSnapshot: state.targets };
-      const kcalTarget = todayLog.targetsSnapshot?.kcal || state.targets.kcal;
-      const kcalPct = Math.min(100, Math.round((todayLog.kcal / kcalTarget) * 100));
-      const weekly = getWeeklyCounts();
-      const latestBody = state.bodyComp[state.bodyComp.length - 1];
-      const deltaStart = (latestBody.weight - state.bodyComp[0].weight).toFixed(1);
-      const dailyHadith = getDailyHadith(TODAY_STR);
-      const formattedToday = formatShortDateFR(TODAY_STR);
-
-      container.innerHTML = `
-        <div class="space-y-8 fade-in">
-          <!-- Minimalist Hero -->
-          <div class="pt-2">
-            <div class="text-xs font-medium uppercase tracking-widest text-theme-muted">Samedi 19 décembre 2026</div>
-            <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight text-theme-primary mt-2">
-              Bonjour, Rabii
-            </h1>
-          </div>
-
-          <!-- Daily Arabic Hadith (Deterministic Daily Rotation) -->
-          <div class="surface rounded-3xl p-6 sm:p-8 relative overflow-hidden">
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-              <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500">
-                <i data-lucide="sparkles" class="w-3 h-3"></i>
-                <span dir="rtl" class="font-arabic text-xs leading-none">حديث اليوم</span>
-                <span>• ${formattedToday}</span>
-              </span>
-              <span class="text-[11px] text-theme-muted flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                Rotation quotidienne active
-              </span>
-            </div>
-
-            <div dir="rtl" class="text-right py-1">
-              <p class="font-arabic text-2xl sm:text-[1.75rem] font-normal text-theme-primary leading-loose">
-                « ${dailyHadith.arabic} »
-              </p>
-            </div>
-
-            <div class="mt-5 pt-4 border-t border-theme flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span class="text-theme-secondary font-medium">${dailyHadith.topic}</span>
-              <span dir="rtl" class="font-arabic text-sm text-theme-muted">${dailyHadith.source}</span>
-            </div>
-          </div>
-
-          <!-- ONLY 3 Core KPI Cards -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <!-- KPI 1: Nutrition -->
-            <div onclick="navigate('daily')" class="surface rounded-2xl p-6 cursor-pointer hover:border-emerald-500/40 transition flex flex-col justify-between">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-medium text-theme-secondary">Nutrition du jour</span>
-                <i data-lucide="utensils" class="w-4 h-4 text-theme-muted"></i>
-              </div>
-              <div class="mt-4">
-                <div class="flex items-baseline gap-1.5">
-                  <span class="text-3xl font-semibold tracking-tight text-theme-primary">${todayLog.kcal}</span>
-                  <span class="text-xs text-theme-muted">/ ${kcalTarget} kcal</span>
-                </div>
-                <div class="w-full h-1.5 rounded-full bg-black/5 dark:bg-white/10 mt-3 overflow-hidden">
-                  <div class="h-full rounded-full bg-emerald-500 transition-all" style="width:${kcalPct}%"></div>
-                </div>
-              </div>
-              <div class="mt-4 pt-3 border-t border-theme flex items-center justify-between text-xs text-theme-secondary">
-                <span class="flex items-center gap-1.5"><i data-lucide="droplets" class="w-3.5 h-3.5 text-sky-500"></i> ${todayLog.water.toFixed(1)} L / ${state.targets.water.toFixed(1)} L</span>
-                <span class="text-emerald-500 font-medium">${kcalPct}%</span>
-              </div>
-            </div>
-
-            <!-- KPI 2: Sport de la semaine -->
-            <div onclick="navigate('sport')" class="surface rounded-2xl p-6 cursor-pointer hover:border-emerald-500/40 transition flex flex-col justify-between">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-medium text-theme-secondary">Sport de la semaine</span>
-                <i data-lucide="activity" class="w-4 h-4 text-theme-muted"></i>
-              </div>
-              <div class="mt-4 space-y-3">
-                <div class="flex items-center justify-between">
-                  <span class="text-sm text-theme-secondary">Renforcement</span>
-                  <span class="text-sm font-semibold text-theme-primary">${weekly.renfo} / ${state.targets.renfoWeekly}</span>
-                </div>
-                <div class="flex items-center justify-between">
-                  <span class="text-sm text-theme-secondary">Course à pied</span>
-                  <span class="text-sm font-semibold text-theme-primary">${weekly.course} / ${state.targets.courseWeekly}</span>
-                </div>
-              </div>
-              <div class="mt-4 pt-3 border-t border-theme text-xs text-theme-muted flex items-center justify-between">
-                <span>Budget hebdo flexible</span>
-                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-              </div>
-            </div>
-
-            <!-- KPI 3: Poids actuel -->
-            <div onclick="navigate('body')" class="surface rounded-2xl p-6 cursor-pointer hover:border-emerald-500/40 transition flex flex-col justify-between">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-medium text-theme-secondary">Poids actuel</span>
-                <i data-lucide="scale" class="w-4 h-4 text-theme-muted"></i>
-              </div>
-              <div class="mt-4">
-                <div class="flex items-baseline gap-1.5">
-                  <span class="text-3xl font-semibold tracking-tight text-theme-primary">${latestBody.weight.toFixed(1)}</span>
-                  <span class="text-sm text-theme-muted">kg</span>
-                </div>
-                <div class="text-xs text-emerald-500 font-medium mt-2">
-                  ${deltaStart} kg depuis le début
-                </div>
-              </div>
-              <div class="mt-4 pt-3 border-t border-theme text-xs text-theme-secondary flex items-center justify-between">
-                <span>Cap : 90.0 kg</span>
-                <span class="text-theme-muted">Voir les 8 métriques →</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Subtle Quick Action -->
-          <div class="flex flex-wrap items-center gap-3 pt-2">
-            <button onclick="navigate('daily')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
-              <i data-lucide="plus" class="w-4 h-4"></i> Check-in du soir
-            </button>
-            <button onclick="navigate('agenda')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl surface text-theme-primary text-sm font-medium hover:border-emerald-500/40 transition">
-              <i data-lucide="calendar" class="w-4 h-4 text-theme-muted"></i> Ouvrir l'agenda
-            </button>
-          </div>
         </div>
-      `;
-    }
+      </div>
+    </header>
 
-    // 2. AGENDA (Calendrier mensuel interactif)
-    function renderAgenda(container) {
-      const year = calendarMonth.getFullYear();
-      const month = calendarMonth.getMonth();
-      const monthName = calendarMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-
-      const firstDay = new Date(year, month, 1);
-      const startWeekday = (firstDay.getDay() + 6) % 7; // Monday = 0
-      const daysInMonth = new Date(year, month + 1, 0).getDate();
-
-      let cellsHtml = '';
-      for (let i = 0; i < startWeekday; i++) {
-        cellsHtml += `<div class="h-20 sm:h-24 rounded-xl bg-transparent"></div>`;
-      }
-
-      for (let d = 1; d <= daysInMonth; d++) {
-        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        const log = state.dailyLogs[dateStr];
-        const hasSport = state.workouts.some(w => w.date === dateStr);
-        const hasSpiritual = log && (log.prayers > 0 || log.reading > 0 || log.adhkar);
-        const isToday = dateStr === TODAY_STR;
-
-        cellsHtml += `
-          <button onclick="openDayDrawer('${dateStr}')" class="h-20 sm:h-24 rounded-2xl p-2 sm:p-3 flex flex-col justify-between text-left transition surface-subtle hover:border-emerald-500/50 ${isToday ? 'ring-2 ring-emerald-500' : ''}">
-            <span class="text-xs sm:text-sm font-medium ${isToday ? 'text-emerald-500 font-semibold' : 'text-theme-primary'}">${d}</span>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              ${log ? '<span class="w-2 h-2 rounded-full bg-emerald-500" title="Nutrition"></span>' : ''}
-              ${hasSport ? '<span class="w-2 h-2 rounded-full bg-sky-500" title="Sport"></span>' : ''}
-              ${hasSpiritual ? '<span class="w-2 h-2 rounded-full bg-amber-500" title="Spirituel"></span>' : ''}
-            </div>
+    <!-- Contenu -->
+    <main class="max-w-6xl w-full mx-auto px-6 py-8 space-y-8 flex-1">
+      <!-- En-tête de section -->
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold">Poids &amp; Composition</h2>
+          <p id="last-updated" class="text-sm text-slate-400 mt-1">Chargement des données…</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            id="btn-refresh"
+            class="text-xs px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 transition"
+          >
+            Actualiser
           </button>
-        `;
-      }
-
-      container.innerHTML = `
-        <div class="space-y-6 fade-in">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Agenda</h1>
-              <p class="text-sm text-theme-secondary mt-0.5">Clique sur un jour pour consulter ton historique complet.</p>
-            </div>
-            <div class="flex items-center gap-2">
-              <button onclick="changeMonth(-1)" class="p-2 rounded-xl surface-subtle text-theme-secondary hover:text-theme-primary">
-                <i data-lucide="chevron-left" class="w-4 h-4"></i>
-              </button>
-              <button onclick="resetToTodayMonth()" class="px-3 py-2 rounded-xl surface-subtle text-xs font-medium text-theme-primary">Aujourd'hui</button>
-              <button onclick="changeMonth(1)" class="p-2 rounded-xl surface-subtle text-theme-secondary hover:text-theme-primary">
-                <i data-lucide="chevron-right" class="w-4 h-4"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="surface rounded-3xl p-4 sm:p-6">
-            <div class="flex items-center justify-between mb-5">
-              <h2 class="text-base font-semibold capitalize text-theme-primary">${monthName}</h2>
-              <div class="flex items-center gap-4 text-[11px] text-theme-secondary">
-                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Nutrition</span>
-                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span> Sport</span>
-                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span> Spirituel</span>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-7 gap-2 mb-2 text-center text-[11px] font-medium text-theme-muted uppercase tracking-wider">
-              <div>Lun</div><div>Mar</div><div>Mer</div><div>Jeu</div><div>Ven</div><div>Sam</div><div>Dim</div>
-            </div>
-            <div class="grid grid-cols-7 gap-2">
-              ${cellsHtml}
-            </div>
-          </div>
+          <button
+            id="btn-load-baseline"
+            class="text-xs px-3 py-2 rounded-lg border border-blue-500/40 text-blue-300 hover:bg-blue-500/10 transition"
+          >
+            Pré-remplir 15/12/2026
+          </button>
+          <button
+            id="btn-reset-form"
+            class="text-xs px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 transition"
+          >
+            Formulaire à 0
+          </button>
         </div>
-      `;
-    }
+      </div>
 
-    function changeMonth(delta) {
-      calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + delta, 1);
-      renderView();
-      lucide.createIcons();
-    }
+      <!-- 8 Cartes de métriques cliquables -->
+      <section id="metrics-grid" class="grid grid-cols-2 md:grid-cols-4 gap-4"></section>
 
-    function resetToTodayMonth() {
-      calendarMonth = new Date(2026, 11, 1);
-      renderView();
-      lucide.createIcons();
-    }
-
-    function openDayDrawer(dateStr) {
-      const d = new Date(dateStr + 'T12:00:00');
-      document.getElementById('drawer-date-title').textContent = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-      const log = state.dailyLogs[dateStr];
-      const dayWorkouts = state.workouts.filter(w => w.date === dateStr);
-      const content = document.getElementById('drawer-content');
-
-      let html = '';
-
-      if (log) {
-        const snap = log.targetsSnapshot || state.targets;
-        html += `
-          <div class="space-y-3">
-            <div class="text-xs font-semibold uppercase tracking-wider text-emerald-500">Nutrition & Eau</div>
-            <div class="grid grid-cols-2 gap-3">
-              <div class="surface-subtle rounded-2xl p-3.5">
-                <div class="text-[11px] text-theme-muted">Calories</div>
-                <div class="text-lg font-semibold text-theme-primary">${log.kcal} <span class="text-xs text-theme-muted font-normal">/ ${snap.kcal}</span></div>
-              </div>
-              <div class="surface-subtle rounded-2xl p-3.5">
-                <div class="text-[11px] text-theme-muted">Eau</div>
-                <div class="text-lg font-semibold text-sky-500">${log.water} L <span class="text-xs text-theme-muted font-normal">/ ${snap.water} L</span></div>
-              </div>
-            </div>
-            <div class="grid grid-cols-3 gap-2 text-center">
-              <div class="surface-subtle rounded-xl p-2.5">
-                <div class="text-[10px] text-theme-muted">Protéines</div>
-                <div class="text-sm font-semibold text-theme-primary">${log.protein}g</div>
-              </div>
-              <div class="surface-subtle rounded-xl p-2.5">
-                <div class="text-[10px] text-theme-muted">Glucides</div>
-                <div class="text-sm font-semibold text-theme-primary">${log.carbs}g</div>
-              </div>
-              <div class="surface-subtle rounded-xl p-2.5">
-                <div class="text-[10px] text-theme-muted">Lipides</div>
-                <div class="text-sm font-semibold text-theme-primary">${log.fat}g</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="space-y-3 pt-2 border-t border-theme">
-            <div class="text-xs font-semibold uppercase tracking-wider text-amber-500">Spirituel & Muhasaba</div>
-            <div class="surface-subtle rounded-2xl p-4 space-y-2 text-sm">
-              <div class="flex justify-between"><span class="text-theme-secondary">Prières</span><span class="font-medium text-theme-primary">${log.prayers || 0} / 5</span></div>
-              <div class="flex justify-between"><span class="text-theme-secondary">Lecture / Coran</span><span class="font-medium text-theme-primary">${log.reading || 0} min</span></div>
-              <div class="flex justify-between"><span class="text-theme-secondary">Adhkar</span><span class="font-medium text-theme-primary">${log.adhkar ? 'Fait' : '—'}</span></div>
-              ${log.gratitude ? `<div class="pt-2 border-t border-theme text-xs italic text-theme-secondary">“${log.gratitude}”</div>` : ''}
-            </div>
-          </div>
-        `;
-      } else {
-        html += `<div class="surface-subtle rounded-2xl p-4 text-sm text-theme-muted text-center">Aucune donnée nutrition / spirituel enregistrée ce jour.</div>`;
-      }
-
-      html += `<div class="space-y-3 pt-2 border-t border-theme"><div class="text-xs font-semibold uppercase tracking-wider text-sky-500">Séances de sport</div>`;
-      if (dayWorkouts.length > 0) {
-        dayWorkouts.forEach(w => {
-          html += `
-            <div class="surface-subtle rounded-2xl p-4 space-y-1">
-              <div class="flex items-center justify-between">
-                <span class="font-medium text-sm text-theme-primary">${w.type}</span>
-                <span class="text-xs text-amber-500 font-medium">Ressenti : ${w.feeling}/5</span>
-              </div>
-              <p class="text-xs text-theme-secondary">${w.comment || 'Aucun commentaire'}</p>
-            </div>
-          `;
-        });
-      } else {
-        html += `<div class="text-xs text-theme-muted">Repos ou aucune séance enregistrée.</div>`;
-      }
-      html += `</div>`;
-
-      content.innerHTML = html;
-      document.getElementById('day-drawer-backdrop').classList.remove('hidden');
-      document.getElementById('day-drawer').classList.remove('translate-x-full');
-    }
-
-    function closeDayDrawer() {
-      document.getElementById('day-drawer-backdrop').classList.add('hidden');
-      document.getElementById('day-drawer').classList.add('translate-x-full');
-    }
-
-    // 3. QUOTIDIEN (Nutrition, Eau & Spirituel)
-    function renderDaily(container) {
-      const log = state.dailyLogs[TODAY_STR] || {
-        kcal: 0, protein: 0, carbs: 0, fat: 0, water: 0,
-        prayers: 0, reading: 0, adhkar: false, gratitude: '',
-        targetsSnapshot: { ...state.targets }
-      };
-      const snap = log.targetsSnapshot || state.targets;
-
-      container.innerHTML = `
-        <div class="space-y-6 fade-in">
-          <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Quotidien</h1>
-            <p class="text-sm text-theme-secondary mt-0.5">Check-in rapide du soir (19 décembre 2026) • Totaux MyFitnessPal</p>
-          </div>
-
-          <form onsubmit="saveDailyForm(event)" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <!-- Nutrition Card -->
-            <div class="surface rounded-3xl p-6 space-y-5">
-              <div class="flex items-center justify-between">
-                <h2 class="font-semibold text-base text-theme-primary flex items-center gap-2">
-                  <i data-lucide="utensils" class="w-4 h-4 text-emerald-500"></i> Nutrition & Eau
-                </h2>
-                <span class="text-[11px] text-theme-muted">Cible snapshot : ${snap.kcal} kcal</span>
-              </div>
-
-              <div class="grid grid-cols-2 gap-4">
-                <div class="col-span-2">
-                  <label class="block text-xs text-theme-secondary mb-1.5">Calories (kcal)</label>
-                  <input type="number" id="d-kcal" value="${log.kcal}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-                </div>
-                <div>
-                  <label class="block text-xs text-theme-secondary mb-1.5">Protéines (g) / ${snap.protein}</label>
-                  <input type="number" id="d-protein" value="${log.protein}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-                </div>
-                <div>
-                  <label class="block text-xs text-theme-secondary mb-1.5">Glucides (g) / ${snap.carbs}</label>
-                  <input type="number" id="d-carbs" value="${log.carbs}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-                </div>
-                <div>
-                  <label class="block text-xs text-theme-secondary mb-1.5">Lipides (g) / ${snap.fat}</label>
-                  <input type="number" id="d-fat" value="${log.fat}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-                </div>
-                <div>
-                  <label class="block text-xs text-theme-secondary mb-1.5">Eau (L) / ${snap.water}</label>
-                  <input type="number" step="0.1" id="d-water" value="${log.water}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Spiritual Card -->
-            <div class="surface rounded-3xl p-6 space-y-5">
-              <h2 class="font-semibold text-base text-theme-primary flex items-center gap-2">
-                <i data-lucide="moon-star" class="w-4 h-4 text-amber-500"></i> Suivi Spirituel (Muhasaba)
-              </h2>
-
-              <div>
-                <div class="flex justify-between text-xs mb-2">
-                  <span class="text-theme-secondary">Prières accomplies</span>
-                  <span class="font-semibold text-amber-500" id="prayer-label">${log.prayers} / 5</span>
-                </div>
-                <div class="flex gap-2" id="prayer-toggles">
-                  ${[1,2,3,4,5].map(i => `
-                    <button type="button" onclick="setPrayers(${i})" data-p="${i}" class="flex-1 py-2.5 rounded-xl text-xs font-semibold transition ${i <= log.prayers ? 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/40' : 'surface-subtle text-theme-muted'}">${i}</button>
-                  `).join('')}
-                </div>
-                <input type="hidden" id="d-prayers" value="${log.prayers}" />
-              </div>
-
-              <div class="grid grid-cols-2 gap-4">
-                <div>
-                  <label class="block text-xs text-theme-secondary mb-1.5">Lecture / Coran (min)</label>
-                  <input type="number" id="d-reading" value="${log.reading}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
-                </div>
-                <div class="flex items-end">
-                  <label class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl surface-subtle cursor-pointer text-sm">
-                    <span class="text-theme-primary text-xs font-medium">Adhkar matin/soir</span>
-                    <input type="checkbox" id="d-adhkar" ${log.adhkar ? 'checked' : ''} class="accent-emerald-500 w-4 h-4" />
-                  </label>
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-xs text-theme-secondary mb-1.5">Gratitude / Note du jour</label>
-                <input type="text" id="d-gratitude" value="${log.gratitude || ''}" placeholder="Un point positif ou une intention..." class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
-              </div>
-            </div>
-
-            <div class="lg:col-span-2 flex justify-end">
-              <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
-                Enregistrer la journée
-              </button>
-            </div>
-          </form>
+      <!-- Graphique -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="chart-title" class="text-sm font-semibold text-slate-200">Évolution : Poids (kg)</h3>
+          <span id="chart-count" class="text-xs text-slate-400">0 mesure</span>
         </div>
-      `;
-    }
-
-    function setPrayers(n) {
-      document.getElementById('d-prayers').value = n;
-      document.getElementById('prayer-label').textContent = `${n} / 5`;
-      document.querySelectorAll('#prayer-toggles button').forEach(btn => {
-        const val = parseInt(btn.dataset.p);
-        btn.className = `flex-1 py-2.5 rounded-xl text-xs font-semibold transition ${val <= n ? 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/40' : 'surface-subtle text-theme-muted'}`;
-      });
-    }
-
-    function saveDailyForm(e) {
-      e.preventDefault();
-      const existing = state.dailyLogs[TODAY_STR];
-      state.dailyLogs[TODAY_STR] = {
-        kcal: parseInt(document.getElementById('d-kcal').value) || 0,
-        protein: parseInt(document.getElementById('d-protein').value) || 0,
-        carbs: parseInt(document.getElementById('d-carbs').value) || 0,
-        fat: parseInt(document.getElementById('d-fat').value) || 0,
-        water: parseFloat(document.getElementById('d-water').value) || 0,
-        prayers: parseInt(document.getElementById('d-prayers').value) || 0,
-        reading: parseInt(document.getElementById('d-reading').value) || 0,
-        adhkar: document.getElementById('d-adhkar').checked,
-        gratitude: document.getElementById('d-gratitude').value.trim(),
-        targetsSnapshot: existing?.targetsSnapshot || { ...state.targets }
-      };
-      saveState();
-      showToast('Check-in du jour enregistré !');
-    }
-
-    // 4. SPORT & HEBDO
-    function renderSport(container) {
-      const weekly = getWeeklyCounts();
-      container.innerHTML = `
-        <div class="space-y-6 fade-in">
-          <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Sport & Hebdo</h1>
-            <p class="text-sm text-theme-secondary mt-0.5">Budget hebdomadaire flexible • Complément de Strava & Hevy</p>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="surface rounded-2xl p-5 flex items-center justify-between">
-              <div>
-                <div class="text-xs text-theme-muted uppercase tracking-wider font-medium">Renforcement</div>
-                <div class="text-2xl font-semibold text-theme-primary mt-1">${weekly.renfo} <span class="text-sm text-theme-muted font-normal">/ ${state.targets.renfoWeekly} séances</span></div>
-              </div>
-              <div class="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-                <i data-lucide="dumbbell" class="w-5 h-5"></i>
-              </div>
-            </div>
-            <div class="surface rounded-2xl p-5 flex items-center justify-between">
-              <div>
-                <div class="text-xs text-theme-muted uppercase tracking-wider font-medium">Course à pied</div>
-                <div class="text-2xl font-semibold text-theme-primary mt-1">${weekly.course} <span class="text-sm text-theme-muted font-normal">/ ${state.targets.courseWeekly} sorties</span></div>
-              </div>
-              <div class="w-11 h-11 rounded-2xl bg-sky-500/10 text-sky-500 flex items-center justify-center">
-                <i data-lucide="footprints" class="w-5 h-5"></i>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <form onsubmit="addWorkout(event)" class="lg:col-span-5 surface rounded-3xl p-6 space-y-4">
-              <h2 class="font-semibold text-base text-theme-primary">Ajouter une séance</h2>
-              <div>
-                <label class="block text-xs text-theme-secondary mb-1">Type</label>
-                <select id="w-type" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none">
-                  <option value="Course">Course</option>
-                  <option value="Renfo">Renfo</option>
-                  <option value="Mobilité">Mobilité</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-xs text-theme-secondary mb-1">Date</label>
-                <input type="date" id="w-date" value="${TODAY_STR}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none" />
-              </div>
-              <div>
-                <label class="block text-xs text-theme-secondary mb-1">Ressenti (1 à 5)</label>
-                <input type="range" min="1" max="5" value="4" id="w-feeling" oninput="document.getElementById('w-feel-val').textContent=this.value+'/5'" class="w-full accent-emerald-500" />
-                <div class="text-right text-xs text-emerald-500 font-medium" id="w-feel-val">4/5</div>
-              </div>
-              <div>
-                <label class="block text-xs text-theme-secondary mb-1">Commentaire</label>
-                <textarea id="w-comment" rows="2" placeholder="Sensations, douleur éventuelle, progression..." class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm focus:outline-none"></textarea>
-              </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
-                Valider la séance
-              </button>
-            </form>
-
-            <div class="lg:col-span-7 surface rounded-3xl p-6 space-y-4">
-              <h2 class="font-semibold text-base text-theme-primary">Séances récentes</h2>
-              <div class="space-y-3">
-                ${state.workouts.map(w => `
-                  <div class="surface-subtle rounded-2xl p-4 flex items-start justify-between gap-3">
-                    <div>
-                      <div class="flex items-center gap-2">
-                        <span class="text-sm font-semibold text-theme-primary">${w.type}</span>
-                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-medium">${w.feeling}/5</span>
-                      </div>
-                      <p class="text-xs text-theme-secondary mt-1">${w.comment || '—'}</p>
-                    </div>
-                    <span class="text-xs text-theme-muted shrink-0">${w.date}</span>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          </div>
+        <div class="h-64">
+          <canvas id="metrics-chart"></canvas>
         </div>
-      `;
-    }
+      </section>
 
-    function addWorkout(e) {
-      e.preventDefault();
-      state.workouts.unshift({
-        id: Date.now(),
-        type: document.getElementById('w-type').value,
-        date: document.getElementById('w-date').value,
-        feeling: parseInt(document.getElementById('w-feeling').value),
-        comment: document.getElementById('w-comment').value.trim()
-      });
-      state.workouts.sort((a, b) => b.date.localeCompare(a.date));
-      saveState();
-      showToast('Séance ajoutée !');
-      renderView();
-      lucide.createIcons();
-    }
-
-    // 5. POIDS & COMPOSITION (8 clickable KPI cards -> dynamic chart)
-    const BODY_METRICS = [
-      { key: 'weight',   label: 'Poids',               unit: 'kg',   color: '#10b981' },
-      { key: 'bmr',      label: 'Métabolisme de base', unit: 'kcal', color: '#6366f1' },
-      { key: 'fat',      label: 'Graisse corporelle',  unit: '%',    color: '#f59e0b' },
-      { key: 'muscle',   label: 'Masse musculaire',    unit: 'kg',   color: '#06b6d4' },
-      { key: 'visceral', label: 'Graisse viscérale',   unit: '',     color: '#ef4444' },
-      { key: 'bmi',      label: 'IMC',                 unit: '',     color: '#8b5cf6' },
-      { key: 'water',    label: 'Eau corporelle',      unit: '%',    color: '#0ea5e9' },
-      { key: 'protein',  label: 'Protéines',           unit: '%',    color: '#14b8a6' }
-    ];
-
-    function renderBody(container) {
-      const latest = state.bodyComp[state.bodyComp.length - 1];
-      const first = state.bodyComp[0];
-      const meta = BODY_METRICS.find(m => m.key === selectedMetric);
-      const values = state.bodyComp.map(x => x[selectedMetric]);
-      const minVal = Math.min(...values);
-      const maxVal = Math.max(...values);
-
-      container.innerHTML = `
-        <div class="space-y-6 fade-in">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Poids & Composition</h1>
-              <p class="text-sm text-theme-secondary mt-0.5">Clique sur un indicateur ci-dessous pour afficher sa courbe.</p>
-            </div>
-            <button onclick="document.getElementById('weighin-form-wrap').classList.toggle('hidden')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
-              <i data-lucide="plus" class="w-4 h-4"></i> Nouvelle pesée
+      <!-- Formulaire de saisie (upsert) -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+        <h3 class="text-sm font-semibold text-slate-200 mb-4">Ajouter / Mettre à jour une pesée</h3>
+        <form id="metric-form" class="grid grid-cols-2 md:grid-cols-5 gap-4">
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Date
+            <input id="f-date" type="date" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Poids (kg)
+            <input id="f-weight" type="number" step="0.1" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            IMC
+            <input id="f-bmi" type="number" step="0.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Graisse (%)
+            <input id="f-fat" type="number" step="0.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Eau (%)
+            <input id="f-water" type="number" step="0.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Protéines (%)
+            <input id="f-protein" type="number" step="0.1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Métabolisme (kcal)
+            <input id="f-bmr" type="number" step="1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Graisse viscérale
+            <input id="f-visceral" type="number" step="1" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <label class="flex flex-col text-xs text-slate-400 gap-1">
+            Muscle (kg)
+            <input id="f-muscle" type="number" step="0.01" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100" />
+          </label>
+          <div class="flex items-end">
+            <button
+              id="btn-save"
+              type="submit"
+              class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-2 rounded-lg text-sm transition"
+            >
+              Enregistrer
             </button>
           </div>
+        </form>
+        <p id="form-status" class="text-xs text-slate-400 mt-3"></p>
+      </section>
+    </main>
+  </div>
 
-          <!-- Collapsible Weigh-in Form -->
-          <div id="weighin-form-wrap" class="hidden surface rounded-3xl p-6">
-            <h3 class="font-semibold text-sm text-theme-primary mb-4">Ajouter une pesée hebdomadaire</h3>
-            <form onsubmit="addWeighIn(event)" class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-              <div><label class="text-[11px] text-theme-secondary">Date</label><input type="date" id="b-date" value="${TODAY_STR}" required class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-[11px] text-theme-secondary">Poids (kg)</label><input type="number" step="0.1" id="b-weight" value="${latest.weight}" required class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-[11px] text-theme-secondary">BMR (kcal)</label><input type="number" id="b-bmr" value="${latest.bmr}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-[11px] text-theme-secondary">Graisse (%)</label><input type="number" step="0.1" id="b-fat" value="${latest.fat}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-[11px] text-theme-secondary">Muscle (kg)</label><input type="number" step="0.1" id="b-muscle" value="${latest.muscle}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-[11px] text-theme-secondary">Viscéral</label><input type="number" id="b-visceral" value="${latest.visceral}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-[11px] text-theme-secondary">IMC</label><input type="number" step="0.1" id="b-bmi" value="${latest.bmi}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div class="grid grid-cols-2 gap-2">
-                <div><label class="text-[11px] text-theme-secondary">Eau %</label><input type="number" step="0.1" id="b-water" value="${latest.water}" class="w-full mt-1 px-2.5 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-                <div><label class="text-[11px] text-theme-secondary">Prot %</label><input type="number" step="0.1" id="b-protein" value="${latest.protein}" class="w-full mt-1 px-2.5 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              </div>
-              <div class="col-span-2 sm:col-span-4 flex justify-end pt-2">
-                <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-500 text-white text-sm font-medium">Enregistrer</button>
-              </div>
-            </form>
-          </div>
-
-          <!-- Dynamic Chart Card -->
-          <div class="surface rounded-3xl p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
-              <div>
-                <div class="text-xs uppercase tracking-wider text-theme-muted font-medium">Courbe sélectionnée</div>
-                <h2 class="text-lg font-semibold text-theme-primary mt-0.5">${meta.label} ${meta.unit ? `(${meta.unit})` : ''}</h2>
-              </div>
-              <div class="flex items-center gap-4 text-xs text-theme-secondary">
-                <span>Min : <strong class="text-theme-primary">${minVal}</strong></span>
-                <span>Max : <strong class="text-theme-primary">${maxVal}</strong></span>
-              </div>
-            </div>
-            <div class="relative h-64 w-full">
-              <canvas id="bodyChart"></canvas>
-            </div>
-          </div>
-
-          <!-- 8 Clickable KPI Cards -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-            ${BODY_METRICS.map(m => {
-              const val = latest[m.key];
-              const diff = (val - first[m.key]).toFixed(m.key === 'bmr' || m.key === 'visceral' ? 0 : 1);
-              const isActive = m.key === selectedMetric;
-              return `
-                <button onclick="selectBodyMetric('${m.key}')" class="surface metric-card rounded-2xl p-4 text-left ${isActive ? 'active' : ''}">
-                  <div class="text-[11px] font-medium text-theme-secondary truncate">${m.label}</div>
-                  <div class="text-xl font-semibold text-theme-primary mt-1.5">${val} <span class="text-xs font-normal text-theme-muted">${m.unit}</span></div>
-                  <div class="text-[11px] mt-1 font-medium" style="color:${m.color}">${diff > 0 ? '+' : ''}${diff} ${m.unit}</div>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
-
-      renderBodyChart();
-    }
-
-    function selectBodyMetric(key) {
-      selectedMetric = key;
-      renderView();
-      lucide.createIcons();
-    }
-
-    function renderBodyChart() {
-      const ctx = document.getElementById('bodyChart');
-      if (!ctx) return;
-      const meta = BODY_METRICS.find(m => m.key === selectedMetric);
-      const isDark = document.documentElement.classList.contains('dark');
-      const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)';
-      const tickColor = isDark ? '#71717a' : '#64748b';
-
-      const labels = state.bodyComp.map(x => {
-        const [, m, d] = x.date.split('-');
-        return `${d}/${m}`;
-      });
-      const data = state.bodyComp.map(x => x[selectedMetric]);
-
-      window.activeChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels,
-          datasets: [{
-            label: meta.label,
-            data,
-            borderColor: meta.color,
-            backgroundColor: meta.color + '20',
-            borderWidth: 2.5,
-            pointRadius: 4.5,
-            pointBackgroundColor: meta.color,
-            fill: true,
-            tension: 0.35
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              backgroundColor: isDark ? '#18181b' : '#0f172a',
-              padding: 10,
-              cornerRadius: 10
-            }
-          },
-          scales: {
-            x: { grid: { color: gridColor }, ticks: { color: tickColor } },
-            y: { grid: { color: gridColor }, ticks: { color: tickColor } }
-          }
-        }
-      });
-    }
-
-    function updateChartTheme() {
-      if (currentView === 'body') {
-        if (window.activeChart) window.activeChart.destroy();
-        renderBodyChart();
-      }
-    }
-
-    function addWeighIn(e) {
-      e.preventDefault();
-      state.bodyComp.push({
-        date: document.getElementById('b-date').value,
-        weight: parseFloat(document.getElementById('b-weight').value),
-        bmr: parseInt(document.getElementById('b-bmr').value) || 0,
-        fat: parseFloat(document.getElementById('b-fat').value) || 0,
-        muscle: parseFloat(document.getElementById('b-muscle').value) || 0,
-        visceral: parseInt(document.getElementById('b-visceral').value) || 0,
-        bmi: parseFloat(document.getElementById('b-bmi').value) || 0,
-        water: parseFloat(document.getElementById('b-water').value) || 0,
-        protein: parseFloat(document.getElementById('b-protein').value) || 0
-      });
-      state.bodyComp.sort((a, b) => a.date.localeCompare(b.date));
-      saveState();
-      showToast('Pesée enregistrée !');
-      renderView();
-      lucide.createIcons();
-    }
-
-    // 6. OBJECTIFS & CAP
-    function renderGoals(container) {
-      const latest = state.bodyComp[state.bodyComp.length - 1].weight;
-      const pct = Math.min(100, Math.max(0, Math.round(((102.1 - latest) / (102.1 - 90.0)) * 100)));
-      container.innerHTML = `
-        <div class="space-y-6 fade-in">
-          <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Objectifs & Cap</h1>
-            <p class="text-sm text-theme-secondary mt-0.5">Vision annuelle 2027 et paliers intermédiaires.</p>
-          </div>
-
-          <div class="surface rounded-3xl p-6 space-y-5">
-            <h2 class="font-semibold text-base text-theme-primary">Jalons de poids (100.9 → 90.0 kg)</h2>
-            <div class="space-y-3">
-              <div class="flex justify-between text-xs text-theme-secondary">
-                <span>Actuel : <strong class="text-theme-primary">${latest.toFixed(1)} kg</strong></span>
-                <span class="text-emerald-500 font-semibold">${pct}% vers 90 kg</span>
-              </div>
-              <div class="w-full h-2.5 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden">
-                <div class="h-full rounded-full bg-emerald-500 transition-all" style="width:${pct}%"></div>
-              </div>
-              <div class="grid grid-cols-3 gap-2 pt-2 text-center text-xs">
-                <div class="surface-subtle rounded-xl p-3"><div class="text-theme-muted">Palier 1</div><div class="font-semibold text-theme-primary mt-0.5">97 kg</div></div>
-                <div class="surface-subtle rounded-xl p-3"><div class="text-theme-muted">Palier 2</div><div class="font-semibold text-theme-primary mt-0.5">94 kg</div></div>
-                <div class="surface-subtle rounded-xl p-3"><div class="text-theme-muted">Cap final</div><div class="font-semibold text-emerald-500 mt-0.5">90 kg</div></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="surface rounded-3xl p-6">
-              <div class="flex items-center justify-between mb-2">
-                <span class="text-sm font-semibold text-theme-primary">10K Officiel</span>
-                <span class="text-xs px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-500 font-medium">Juin 2027</span>
-              </div>
-              <p class="text-xs text-theme-secondary">Construction de la base d’endurance fondamentale.</p>
-            </div>
-            <div class="surface rounded-3xl p-6">
-              <div class="flex items-center justify-between mb-2">
-                <span class="text-sm font-semibold text-theme-primary">Semi-Marathon</span>
-                <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 font-medium">Octobre 2027</span>
-              </div>
-              <p class="text-xs text-theme-secondary">Montée en charge progressive sur le volume mensuel.</p>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    // 7. PARAMÈTRES & SÉCURITÉ
-    function renderSettings(container) {
-      const t = state.targets;
-      container.innerHTML = `
-        <div class="space-y-6 fade-in">
-          <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Paramètres</h1>
-            <p class="text-sm text-theme-secondary mt-0.5">Personnalise tes cibles quotidiennes et hebdomadaires.</p>
-          </div>
-
-          <div class="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-xs text-sky-600 dark:text-sky-400">
-            <strong>Historisation (Snapshot) :</strong> toute modification s’applique uniquement aux prochains jours. Ton historique passé conserve intactes les cibles de l’époque.
-          </div>
-
-          <form onsubmit="saveSettings(event)" class="surface rounded-3xl p-6 space-y-5">
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div><label class="text-xs text-theme-secondary">Calories (kcal)</label><input type="number" id="s-kcal" value="${t.kcal}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-xs text-theme-secondary">Protéines (g)</label><input type="number" id="s-protein" value="${t.protein}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-xs text-theme-secondary">Glucides (g)</label><input type="number" id="s-carbs" value="${t.carbs}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-xs text-theme-secondary">Lipides (g)</label><input type="number" id="s-fat" value="${t.fat}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-xs text-theme-secondary">Eau (L)</label><input type="number" step="0.1" id="s-water" value="${t.water}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-xs text-theme-secondary">Renfo / sem.</label><input type="number" id="s-renfo" value="${t.renfoWeekly}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-xs text-theme-secondary">Course / sem.</label><input type="number" id="s-course" value="${t.courseWeekly}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-              <div><label class="text-xs text-theme-secondary">Volume km / mois</label><input type="number" id="s-km" value="${t.monthlyKm}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-            </div>
-            <div class="flex justify-end">
-              <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
-                Sauvegarder les objectifs
-              </button>
-            </div>
-          </form>
-        </div>
-      `;
-    }
-
-    function saveSettings(e) {
-      e.preventDefault();
-      state.targets = {
-        kcal: parseInt(document.getElementById('s-kcal').value) || 2000,
-        protein: parseInt(document.getElementById('s-protein').value) || 165,
-        carbs: parseInt(document.getElementById('s-carbs').value) || 210,
-        fat: parseInt(document.getElementById('s-fat').value) || 55,
-        water: parseFloat(document.getElementById('s-water').value) || 2.0,
-        renfoWeekly: parseInt(document.getElementById('s-renfo').value) || 3,
-        courseWeekly: parseInt(document.getElementById('s-course').value) || 3,
-        monthlyKm: parseInt(document.getElementById('s-km').value) || 60
-      };
-      saveState();
-      showToast('Objectifs mis à jour (snapshot actif) !');
-    }
-
-    // =====================================================
-    // ADMIN LOCK MODAL
-    // =====================================================
-    function openLockModal() {
-      const modal = document.getElementById('lock-modal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-      toggleSecretQuestion(false);
-    }
-
-    function unlockDemo() {
-      document.getElementById('lock-modal').classList.add('hidden');
-      document.getElementById('lock-modal').classList.remove('flex');
-      showToast('Session Admin déverrouillée');
-    }
-
-    function toggleSecretQuestion(show) {
-      document.getElementById('lock-login-view').classList.toggle('hidden', show);
-      document.getElementById('lock-secret-view').classList.toggle('hidden', !show);
-    }
-
-    function verifySecret() {
-      unlockDemo();
-      showToast('Question secrète validée');
-    }
-
-    // =====================================================
-    // INIT
-    // =====================================================
-    window.addEventListener('DOMContentLoaded', () => {
-      applyTheme(currentThemePref);
-      navigate('home');
-    });
-  </script>
+  <script src="./app.js"></script>
 </body>
 </html>
