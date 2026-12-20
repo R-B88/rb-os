@@ -397,6 +397,7 @@ function showApp(user) {
   authScreen.classList.add('hidden');
   appScreen.classList.remove('hidden');
   loadMetrics();
+  loadPeriods();
 }
 
 function showAuth() {
