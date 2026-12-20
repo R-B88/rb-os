@@ -1,0 +1,276 @@
+// =========================================================
+// RB.OS — Configuration Supabase
+// À récupérer dans : Supabase -> Project Settings -> API
+// =========================================================
+const SUPABASE_URL = 'https://TON-PROJECT-REF.supabase.co';
+const SUPABASE_ANON_KEY = 'TA_CLE_ANON_PUBLIQUE';
+
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// Baseline confirmée du 15/12/2026
+const BASELINE_2026_12_15 = {
+  measured_date: '2026-12-15',
+  weight_kg: 103.3,
+  bmi: 33.7,
+  body_fat_pct: 34.7,
+  water_pct: 46.5,
+  protein_pct: 15.3,
+  bmr_kcal: 1950,
+  visceral_fat: 15,
+  muscle_kg: 63.96,
+};
+
+const METRICS = [
+  { key: 'weight_kg', label: 'Poids', unit: 'kg' },
+  { key: 'bmi', label: 'IMC', unit: '' },
+  { key: 'body_fat_pct', label: 'Graisse', unit: '%' },
+  { key: 'water_pct', label: 'Eau', unit: '%' },
+  { key: 'protein_pct', label: 'Protéines', unit: '%' },
+  { key: 'bmr_kcal', label: 'Métabolisme', unit: 'kcal' },
+  { key: 'visceral_fat', label: 'Viscérale', unit: '' },
+  { key: 'muscle_kg', label: 'Muscle', unit: 'kg' },
+];
+
+// État local
+let currentUser = null;
+let rows = [];
+let activeMetric = 'weight_kg';
+let chartInstance = null;
+
+// Sélecteurs DOM
+const authScreen = document.getElementById('auth-screen');
+const appScreen = document.getElementById('app-screen');
+const loginForm = document.getElementById('login-form');
+const authError = document.getElementById('auth-error');
+const userEmailEl = document.getElementById('user-email');
+const lastUpdatedEl = document.getElementById('last-updated');
+const metricsGrid = document.getElementById('metrics-grid');
+const chartTitle = document.getElementById('chart-title');
+const chartCount = document.getElementById('chart-count');
+const formStatus = document.getElementById('form-status');
+
+// Champs formulaire
+const fields = {
+  date: document.getElementById('f-date'),
+  weight_kg: document.getElementById('f-weight'),
+  bmi: document.getElementById('f-bmi'),
+  body_fat_pct: document.getElementById('f-fat'),
+  water_pct: document.getElementById('f-water'),
+  protein_pct: document.getElementById('f-protein'),
+  bmr_kcal: document.getElementById('f-bmr'),
+  visceral_fat: document.getElementById('f-visceral'),
+  muscle_kg: document.getElementById('f-muscle'),
+};
+
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function setStatus(msg, isError = false) {
+  formStatus.textContent = msg;
+  formStatus.className = `text-xs mt-3 ${isError ? 'text-red-400' : 'text-emerald-400'}`;
+}
+
+function fillForm(data) {
+  fields.date.value = data.measured_date || todayISO();
+  fields.weight_kg.value = data.weight_kg ?? '';
+  fields.bmi.value = data.bmi ?? '';
+  fields.body_fat_pct.value = data.body_fat_pct ?? '';
+  fields.water_pct.value = data.water_pct ?? '';
+  fields.protein_pct.value = data.protein_pct ?? '';
+  fields.bmr_kcal.value = data.bmr_kcal ?? '';
+  fields.visceral_fat.value = data.visceral_fat ?? '';
+  fields.muscle_kg.value = data.muscle_kg ?? '';
+}
+
+function resetForm() {
+  fillForm({ measured_date: todayISO() });
+  setStatus('Formulaire remis à zéro.');
+}
+
+function renderCards() {
+  const latest = rows.length ? rows[rows.length - 1] : null;
+  metricsGrid.innerHTML = '';
+
+  METRICS.forEach((m) => {
+    const val = latest ? latest[m.key] : null;
+    const isActive = m.key === activeMetric;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = [
+      'text-left p-4 rounded-2xl border transition',
+      isActive
+        ? 'bg-blue-600/15 border-blue-500 ring-1 ring-blue-500'
+        : 'bg-slate-900 border-slate-800 hover:border-slate-700',
+    ].join(' ');
+
+    btn.innerHTML = `
+      <div class="text-xs text-slate-400 mb-1">${m.label}</div>
+      <div class="text-2xl font-bold tracking-tight">
+        ${val !== null && val !== undefined ? val : '—'}
+        <span class="text-xs font-normal text-slate-400">${val !== null && val !== undefined ? m.unit : ''}</span>
+      </div>
+    `;
+
+    btn.addEventListener('click', () => {
+      activeMetric = m.key;
+      renderCards();
+      renderChart();
+    });
+
+    metricsGrid.appendChild(btn);
+  });
+}
+
+function renderChart() {
+  const meta = METRICS.find((m) => m.key === activeMetric);
+  chartTitle.textContent = `Évolution : ${meta.label} ${meta.unit ? `(${meta.unit})` : ''}`;
+  chartCount.textContent = `${rows.length} mesure${rows.length > 1 ? 's' : ''}`;
+
+  const labels = rows.map((r) => r.measured_date);
+  const data = rows.map((r) => r[activeMetric]);
+
+  const ctx = document.getElementById('metrics-chart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: meta.label,
+          data,
+          borderColor: '#3b82f6',
+          backgroundColor: 'rgba(59, 130, 246, 0.15)',
+          tension: 0.3,
+          fill: true,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+      },
+    },
+  });
+}
+
+async function loadMetrics() {
+  lastUpdatedEl.textContent = 'Chargement depuis Supabase…';
+  const { data, error } = await sb
+    .from('body_metrics')
+    .select('measured_date, weight_kg, bmi, body_fat_pct, water_pct, protein_pct, bmr_kcal, visceral_fat, muscle_kg')
+    .order('measured_date', { ascending: true });
+
+  if (error) {
+    lastUpdatedEl.textContent = `Erreur : ${error.message}`;
+    return;
+  }
+
+  rows = data || [];
+  if (rows.length > 0) {
+    const last = rows[rows.length - 1];
+    lastUpdatedEl.textContent = `Dernière pesée enregistrée : ${last.measured_date}`;
+    fillForm(last);
+  } else {
+    lastUpdatedEl.textContent = 'Aucune pesée en base.';
+    fillForm({ measured_date: todayISO() });
+  }
+
+  renderCards();
+  renderChart();
+}
+
+function showApp(user) {
+  currentUser = user;
+  userEmailEl.textContent = user.email || '';
+  authScreen.classList.add('hidden');
+  appScreen.classList.remove('hidden');
+  loadMetrics();
+}
+
+function showAuth() {
+  currentUser = null;
+  appScreen.classList.add('hidden');
+  authScreen.classList.remove('hidden');
+}
+
+// =========================================================
+// Événements
+// =========================================================
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  authError.classList.add('hidden');
+
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    authError.textContent = error.message;
+    authError.classList.remove('hidden');
+    return;
+  }
+  showApp(data.user);
+});
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  await sb.auth.signOut();
+  showAuth();
+});
+
+document.getElementById('btn-refresh').addEventListener('click', loadMetrics);
+document.getElementById('btn-reset-form').addEventListener('click', resetForm);
+document.getElementById('btn-load-baseline').addEventListener('click', () => {
+  fillForm(BASELINE_2026_12_15);
+  setStatus('Baseline du 15/12/2026 chargée dans le formulaire.');
+});
+
+document.getElementById('metric-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!currentUser) return;
+
+  const payload = {
+    user_id: currentUser.id,
+    measured_date: fields.date.value,
+    weight_kg: Number(fields.weight_kg.value),
+    bmi: fields.bmi.value ? Number(fields.bmi.value) : null,
+    body_fat_pct: fields.body_fat_pct.value ? Number(fields.body_fat_pct.value) : null,
+    water_pct: fields.water_pct.value ? Number(fields.water_pct.value) : null,
+    protein_pct: fields.protein_pct.value ? Number(fields.protein_pct.value) : null,
+    bmr_kcal: fields.bmr_kcal.value ? Number(fields.bmr_kcal.value) : null,
+    visceral_fat: fields.visceral_fat.value ? Number(fields.visceral_fat.value) : null,
+    muscle_kg: fields.muscle_kg.value ? Number(fields.muscle_kg.value) : null,
+  };
+
+  setStatus('Enregistrement en cours…');
+  const { error } = await sb
+    .from('body_metrics')
+    .upsert(payload, { onConflict: 'user_id,measured_date' });
+
+  if (error) {
+    setStatus(`Erreur : ${error.message}`, true);
+    return;
+  }
+
+  setStatus(`Pesée du ${payload.measured_date} enregistrée.`);
+  await loadMetrics();
+});
+
+// Vérification de session au chargement
+(async function init() {
+  const { data } = await sb.auth.getSession();
+  if (data.session && data.session.user) {
+    showApp(data.session.user);
+  } else {
+    showAuth();
+  }
+})();
