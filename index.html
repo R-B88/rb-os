@@ -120,6 +120,30 @@
         </div>
       </div>
 
+      <!-- Hadith du jour -->
+<section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+  <div class="flex items-center justify-between">
+    <div>
+      <h3 class="text-sm font-semibold text-slate-200">Hadith du jour</h3>
+      <p id="hadith-meta" class="text-xs text-slate-400">Chargement…</p>
+    </div>
+    <button
+      id="hadith-next"
+      type="button"
+      class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 transition"
+    >
+      Suivant
+    </button>
+  </div>
+  <p
+    id="hadith-text"
+    dir="rtl"
+    class="font-amiri text-2xl md:text-3xl leading-loose text-right text-slate-100 py-2"
+  >
+    —
+  </p>
+</section>
+
       <!-- 8 Cartes de métriques cliquables -->
       <section id="metrics-grid" class="grid grid-cols-2 md:grid-cols-4 gap-4"></section>
 
