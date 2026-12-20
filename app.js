@@ -193,6 +193,146 @@ function renderHistory() {
   });
 }
 
+  // Gestion des periodes speciales
+const PERIODS_TABLE = 'special_periods';
+let periods = [];
+
+const periodForm = document.getElementById('period-form');
+const periodsBody = document.getElementById('periods-body');
+const periodsCount = document.getElementById('periods-count');
+const periodStatus = document.getElementById('period-status');
+
+const pFields = {
+  id: document.getElementById('p-id'),
+  title: document.getElementById('p-title'),
+  start_date: document.getElementById('p-start'),
+  end_date: document.getElementById('p-end'),
+  category: document.getElementById('p-category'),
+  notes: document.getElementById('p-notes'),
+};
+
+function setPeriodStatus(msg, isError = false) {
+  periodStatus.textContent = msg;
+  periodStatus.className = `text-xs ${isError ? 'text-red-400' : 'text-emerald-400'}`;
+}
+
+function resetPeriodForm() {
+  pFields.id.value = '';
+  pFields.title.value = '';
+  pFields.start_date.value = '';
+  pFields.end_date.value = '';
+  pFields.category.value = 'travel';
+  pFields.notes.value = '';
+}
+
+function renderPeriods() {
+  periodsCount.textContent = `${periods.length} période${periods.length > 1 ? 's' : ''}`;
+  periodsBody.innerHTML = '';
+
+  periods.forEach((p) => {
+    const tr = document.createElement('tr');
+    tr.className = 'hover:bg-slate-800/40';
+    tr.innerHTML = `
+      <td class="py-2.5 pr-3 whitespace-nowrap text-slate-200">${p.start_date} → ${p.end_date}</td>
+      <td class="py-2.5 pr-3 font-medium text-slate-100">${p.title}</td>
+      <td class="py-2.5 pr-3 text-slate-400">${p.category || '—'}</td>
+      <td class="py-2.5 pr-3 text-slate-400">${p.notes || '—'}</td>
+      <td class="py-2.5 text-right whitespace-nowrap space-x-2">
+        <button type="button" data-p-edit="${p.id}" class="px-2.5 py-1 rounded border border-slate-700 hover:bg-slate-800">Éditer</button>
+        <button type="button" data-p-del="${p.id}" class="px-2.5 py-1 rounded border border-red-500/40 text-red-300 hover:bg-red-500/10">Supprimer</button>
+      </td>
+    `;
+    periodsBody.appendChild(tr);
+  });
+}
+
+async function loadPeriods() {
+  if (!currentUser) return;
+  const { data, error } = await sb
+    .from(PERIODS_TABLE)
+    .select('id, title, start_date, end_date, category, notes')
+    .order('start_date', { ascending: false });
+
+  if (error) {
+    setPeriodStatus(`Erreur chargement : ${error.message}`, true);
+    return;
+  }
+  periods = data || [];
+  renderPeriods();
+}
+
+document.getElementById('p-cancel').addEventListener('click', () => {
+  resetPeriodForm();
+  setPeriodStatus('Formulaire période réinitialisé.');
+});
+
+periodForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!currentUser) return;
+
+  if (pFields.end_date.value < pFields.start_date.value) {
+    setPeriodStatus('La date de fin doit être >= à la date de début.', true);
+    return;
+  }
+
+  const payload = {
+    user_id: currentUser.id,
+    title: pFields.title.value.trim(),
+    start_date: pFields.start_date.value,
+    end_date: pFields.end_date.value,
+    category: pFields.category.value,
+    notes: pFields.notes.value.trim() || null,
+  };
+
+  const existingId = pFields.id.value;
+  const query = existingId
+    ? sb.from(PERIODS_TABLE).update(payload).eq('id', existingId).eq('user_id', currentUser.id)
+    : sb.from(PERIODS_TABLE).insert(payload);
+
+  const { error } = await query;
+  if (error) {
+    setPeriodStatus(`Erreur sauvegarde : ${error.message}`, true);
+    return;
+  }
+
+  resetPeriodForm();
+  setPeriodStatus(existingId ? 'Période mise à jour.' : 'Période ajoutée.');
+  await loadPeriods();
+});
+
+periodsBody.addEventListener('click', async (e) => {
+  const editId = e.target.closest('[data-p-edit]')?.dataset.pEdit;
+  if (editId) {
+    const p = periods.find((item) => String(item.id) === String(editId));
+    if (!p) return;
+    pFields.id.value = p.id;
+    pFields.title.value = p.title;
+    pFields.start_date.value = p.start_date;
+    pFields.end_date.value = p.end_date;
+    pFields.category.value = p.category || 'other';
+    pFields.notes.value = p.notes || '';
+    setPeriodStatus(`Édition de "${p.title}".`);
+    periodForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  const delId = e.target.closest('[data-p-del]')?.dataset.pDel;
+  if (delId && currentUser) {
+    if (!confirm('Supprimer cette période ?')) return;
+    const { error } = await sb
+      .from(PERIODS_TABLE)
+      .delete()
+      .eq('id', delId)
+      .eq('user_id', currentUser.id);
+    if (error) {
+      setPeriodStatus(`Erreur suppression : ${error.message}`, true);
+      return;
+    }
+    setPeriodStatus('Période supprimée.');
+    await loadPeriods();
+  }
+});
+
 historyBody.addEventListener('click', async (e) => {
   const editDate = e.target.closest('[data-edit]')?.dataset.edit;
   if (editDate) {
