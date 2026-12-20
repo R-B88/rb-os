@@ -398,6 +398,7 @@ function showApp(user) {
   appScreen.classList.remove('hidden');
   loadMetrics();
   loadPeriods();
+  loadDailyLogs();
 }
 
 function showAuth() {
@@ -477,3 +478,145 @@ document.getElementById('metric-form').addEventListener('submit', async (e) => {
     showAuth();
   }
 })();
+
+// =========================================================
+// RB.OS — Logs quotidiens (daily_logs)
+// =========================================================
+const LOGS_TABLE = 'daily_logs';
+let dailyLogs = [];
+
+const SPORT_LABELS = {
+  none: 'Repos',
+  run: 'Course',
+  strength: 'Renfo / Salle',
+  other: 'Autre',
+};
+
+const logForm = document.getElementById('log-form');
+const logsBody = document.getElementById('logs-body');
+const logsCount = document.getElementById('logs-count');
+const logStatus = document.getElementById('log-status');
+
+const lFields = {
+  log_date: document.getElementById('l-date'),
+  calories_kcal: document.getElementById('l-calories'),
+  sport_type: document.getElementById('l-sport'),
+  energy: document.getElementById('l-energy'),
+  notes: document.getElementById('l-notes'),
+};
+
+function setLogStatus(msg, isError = false) {
+  logStatus.textContent = msg;
+  logStatus.className = `text-xs ${isError ? 'text-red-400' : 'text-emerald-400'}`;
+}
+
+function resetLogForm() {
+  lFields.log_date.value = todayISO();
+  lFields.calories_kcal.value = '';
+  lFields.sport_type.value = 'none';
+  lFields.energy.value = '';
+  lFields.notes.value = '';
+}
+
+function renderLogs() {
+  logsCount.textContent = `${dailyLogs.length} log${dailyLogs.length > 1 ? 's' : ''}`;
+  logsBody.innerHTML = '';
+
+  dailyLogs.forEach((l) => {
+    const tr = document.createElement('tr');
+    tr.className = 'hover:bg-slate-800/40';
+    tr.innerHTML = `
+      <td class="py-2.5 pr-3 whitespace-nowrap font-medium text-slate-200">${l.log_date}</td>
+      <td class="py-2.5 pr-3">${l.calories_kcal ?? '—'} kcal</td>
+      <td class="py-2.5 pr-3 text-slate-300">${SPORT_LABELS[l.sport_type] || l.sport_type}</td>
+      <td class="py-2.5 pr-3">${l.energy ? `${l.energy}/5` : '—'}</td>
+      <td class="py-2.5 pr-3 text-slate-400">${l.notes || '—'}</td>
+      <td class="py-2.5 text-right whitespace-nowrap space-x-2">
+        <button type="button" data-l-edit="${l.log_date}" class="px-2.5 py-1 rounded border border-slate-700 hover:bg-slate-800">Éditer</button>
+        <button type="button" data-l-del="${l.log_date}" class="px-2.5 py-1 rounded border border-red-500/40 text-red-300 hover:bg-red-500/10">Supprimer</button>
+      </td>
+    `;
+    logsBody.appendChild(tr);
+  });
+}
+
+async function loadDailyLogs() {
+  if (!currentUser) return;
+  if (!lFields.log_date.value) lFields.log_date.value = todayISO();
+
+  const { data, error } = await sb
+    .from(LOGS_TABLE)
+    .select('log_date, calories_kcal, sport_type, energy, notes')
+    .order('log_date', { ascending: false });
+
+  if (error) {
+    setLogStatus(`Erreur chargement : ${error.message}`, true);
+    return;
+  }
+  dailyLogs = data || [];
+  renderLogs();
+}
+
+document.getElementById('l-reset').addEventListener('click', () => {
+  resetLogForm();
+  setLogStatus('Formulaire log réinitialisé.');
+});
+
+logForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!currentUser) return;
+
+  const payload = {
+    user_id: currentUser.id,
+    log_date: lFields.log_date.value,
+    calories_kcal: lFields.calories_kcal.value ? Number(lFields.calories_kcal.value) : null,
+    sport_type: lFields.sport_type.value,
+    energy: lFields.energy.value ? Number(lFields.energy.value) : null,
+    notes: lFields.notes.value.trim() || null,
+  };
+
+  setLogStatus('Enregistrement…');
+  const { error } = await sb
+    .from(LOGS_TABLE)
+    .upsert(payload, { onConflict: 'user_id,log_date' });
+
+  if (error) {
+    setLogStatus(`Erreur sauvegarde : ${error.message}`, true);
+    return;
+  }
+
+  setLogStatus(`Log du ${payload.log_date} enregistré.`);
+  await loadDailyLogs();
+});
+
+logsBody.addEventListener('click', async (e) => {
+  const editDate = e.target.closest('[data-l-edit]')?.dataset.lEdit;
+  if (editDate) {
+    const l = dailyLogs.find((item) => item.log_date === editDate);
+    if (!l) return;
+    lFields.log_date.value = l.log_date;
+    lFields.calories_kcal.value = l.calories_kcal ?? '';
+    lFields.sport_type.value = l.sport_type || 'none';
+    lFields.energy.value = l.energy ?? '';
+    lFields.notes.value = l.notes || '';
+    setLogStatus(`Édition du log du ${editDate}.`);
+    logForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  const delDate = e.target.closest('[data-l-del]')?.dataset.lDel;
+  if (delDate && currentUser) {
+    if (!confirm(`Supprimer le log du ${delDate} ?`)) return;
+    const { error } = await sb
+      .from(LOGS_TABLE)
+      .delete()
+      .eq('user_id', currentUser.id)
+      .eq('log_date', delDate);
+    if (error) {
+      setLogStatus(`Erreur suppression : ${error.message}`, true);
+      return;
+    }
+    setLogStatus(`Log du ${delDate} supprimé.`);
+    await loadDailyLogs();
+  }
+});
