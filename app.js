@@ -1,5 +1,5 @@
 // =====================================================
-// V5 -RB.OS — Dynamic Supabase Client + Daily 10-Hadith Loop
+// V5.1 RB.OS — Dynamic Supabase Client + Daily 10-Hadith Loop + Weight Goals
 // =====================================================
 const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_2kp8HNiHhqWJ5eMT0PeJtQ_bLkr1Ysu';
@@ -54,6 +54,7 @@ let dailyLogs = {};
 let workouts = [];
 let specialPeriods = [];
 let bodyComp = [];
+let weightGoals = [];
 let dailyHadiths = [];
 let hadithIndex = 0;
 
@@ -86,6 +87,13 @@ function showToast(message) {
   toast.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span>${message}`;
   container.appendChild(toast);
   setTimeout(() => toast.remove(), 2600);
+}
+
+function getNextWeightGoal(currentWeight) {
+  if (!weightGoals.length || currentWeight == null) return null;
+  const sorted = [...weightGoals].sort((a, b) => b.targetKg - a.targetKg);
+  const next = sorted.find((g) => g.targetKg < currentWeight);
+  return next || sorted[sorted.length - 1];
 }
 
 // =====================================================
@@ -202,13 +210,14 @@ async function syncFromSupabase() {
     workouts = [];
     specialPeriods = [];
     bodyComp = [];
+    weightGoals = [];
     dailyHadiths = [];
     renderView();
     lucide.createIcons();
     return;
   }
 
-  const [mRes, lRes, pRes] = await Promise.all([
+  const [mRes, lRes, pRes, gRes] = await Promise.all([
     sb.from('body_metrics')
       .select('measured_on, weight_kg, bmi, body_fat_pct, visceral_fat, bmr_kcal, water_pct, protein_pct, muscle_kg')
       .order('measured_on', { ascending: true }),
@@ -218,6 +227,9 @@ async function syncFromSupabase() {
     sb.from('special_periods')
       .select('id, title, start_date, end_date, category, notes')
       .order('start_date', { ascending: false }),
+    sb.from('weight_goals')
+      .select('label, target_kg, is_final')
+      .order('target_kg', { ascending: false }),
   ]);
 
   if (!mRes.error) {
@@ -269,6 +281,14 @@ async function syncFromSupabase() {
 
   if (!pRes.error) {
     specialPeriods = pRes.data || [];
+  }
+
+  if (!gRes.error) {
+    weightGoals = (gRes.data || []).map((g) => ({
+      label: g.label,
+      targetKg: Number(g.target_kg),
+      isFinal: Boolean(g.is_final),
+    }));
   }
 
   await loadDailyHadithLoop(false);
@@ -384,6 +404,12 @@ function renderHome(container) {
   const firstBody = bodyComp[0];
   const deltaStart = latestBody && firstBody ? (latestBody.weight - firstBody.weight).toFixed(1) : '0.0';
 
+  const nextGoal = latestBody ? getNextWeightGoal(latestBody.weight) : null;
+  const deltaToNext = latestBody && nextGoal
+    ? (latestBody.weight - nextGoal.targetKg).toFixed(1)
+    : null;
+  const finalGoal = weightGoals.find((g) => g.isFinal) || { targetKg: 89 };
+
   const hadith = dailyHadiths[hadithIndex % (dailyHadiths.length || 1)];
   const counterLabel = dailyHadiths.length ? `${hadithIndex + 1}/${dailyHadiths.length}` : '0/10';
 
@@ -475,14 +501,15 @@ function renderHome(container) {
             <i data-lucide="scale" class="w-4 h-4 text-theme-muted"></i>
           </div>
           <div class="mt-4">
-            <div class="flex items-baseline gap-1.5">
+            <div class="flex items-baseline gap-2 flex-wrap">
               <span class="text-3xl font-semibold tracking-tight text-theme-primary">${latestBody ? latestBody.weight.toFixed(1) : '—'}</span>
               <span class="text-sm text-theme-muted">kg</span>
+              ${deltaToNext !== null ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500">${Number(deltaToNext) > 0 ? `-${deltaToNext}` : 'Atteint'} kg → ${nextGoal.targetKg}</span>` : ''}
             </div>
             <div class="text-xs text-emerald-500 font-medium mt-2">${deltaStart} kg depuis le 1er relevé</div>
           </div>
           <div class="mt-4 pt-3 border-t border-theme text-xs text-theme-secondary flex items-center justify-between">
-            <span>Cap : 90.0 kg</span>
+            <span>Cap : ${finalGoal.targetKg.toFixed(1)} kg</span>
             <span class="text-theme-muted">Voir les 8 métriques →</span>
           </div>
         </div>
@@ -859,19 +886,58 @@ function renderBodyChart() {
   if (!ctx || !bodyComp.length) return;
   const meta = BODY_METRICS.find((m) => m.key === selectedMetric) || BODY_METRICS[0];
   const isDark = document.documentElement.classList.contains('dark');
+  const labels = bodyComp.map((x) => x.date.slice(5));
+
+  const datasets = [
+    {
+      label: meta.label,
+      data: bodyComp.map((x) => x[meta.key]),
+      borderColor: meta.color,
+      backgroundColor: meta.color + '20',
+      borderWidth: 2.5,
+      pointRadius: 4,
+      fill: true,
+      tension: 0.35,
+    },
+  ];
+
+  // Lignes d'objectifs (pleine = final, pointillés = paliers) uniquement sur "Poids"
+  if (selectedMetric === 'weight' && weightGoals.length) {
+    weightGoals.forEach((g) => {
+      datasets.push({
+        label: `${g.label} (${g.targetKg} kg)`,
+        data: labels.map(() => g.targetKg),
+        borderColor: g.isFinal ? '#10b981' : '#f59e0b',
+        borderWidth: g.isFinal ? 2 : 1.5,
+        borderDash: g.isFinal ? [] : [6, 6],
+        pointRadius: 0,
+        pointHoverRadius: 0,
+        fill: false,
+      });
+    });
+  }
+
   window.activeChart = new Chart(ctx, {
     type: 'line',
-    data: {
-      labels: bodyComp.map((x) => x.date.slice(5)),
-      datasets: [{ label: meta.label, data: bodyComp.map((x) => x[meta.key]), borderColor: meta.color, backgroundColor: meta.color + '20', borderWidth: 2.5, pointRadius: 4, fill: true, tension: 0.35 }],
-    },
+    data: { labels, datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
+      plugins: {
+        legend: {
+          display: selectedMetric === 'weight' && weightGoals.length > 0,
+          labels: { color: isDark ? '#a1a1aa' : '#64748b', boxWidth: 16, font: { size: 11 } },
+        },
+      },
       scales: {
         x: { grid: { color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }, ticks: { color: isDark ? '#71717a' : '#64748b' } },
-        y: { grid: { color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }, ticks: { color: isDark ? '#71717a' : '#64748b' } },
+        y: {
+          grid: { color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' },
+          ticks: { color: isDark ? '#71717a' : '#64748b' },
+          suggestedMin: selectedMetric === 'weight' && weightGoals.length
+            ? Math.min(...weightGoals.map((g) => g.targetKg)) - 1
+            : undefined,
+        },
       },
     },
   });
@@ -903,13 +969,16 @@ async function addWeighIn(e) {
 }
 
 function renderGoals(container) {
+  const finalGoal = weightGoals.find((g) => g.isFinal)?.targetKg ?? 89.0;
   const latest = bodyComp[bodyComp.length - 1]?.weight ?? 100.9;
-  const pct = Math.min(100, Math.max(0, Math.round(((102.1 - latest) / (102.1 - 90.0)) * 100)));
+  const start = bodyComp[0]?.weight ?? 102.1;
+  const pct = Math.min(100, Math.max(0, Math.round(((start - latest) / Math.max(0.1, start - finalGoal)) * 100)));
+
   container.innerHTML = `
     <div class="space-y-6 fade-in">
       <div><h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Objectifs & Cap</h1><p class="text-sm text-theme-secondary mt-0.5">Vision 2027 & périodes spéciales Supabase</p></div>
       <div class="surface rounded-3xl p-6 space-y-4">
-        <div class="flex justify-between text-xs text-theme-secondary"><span>Actuel : <strong class="text-theme-primary">${Number(latest).toFixed(1)} kg</strong></span><span class="text-emerald-500 font-semibold">${pct}% vers 90 kg</span></div>
+        <div class="flex justify-between text-xs text-theme-secondary"><span>Actuel : <strong class="text-theme-primary">${Number(latest).toFixed(1)} kg</strong></span><span class="text-emerald-500 font-semibold">${pct}% vers ${finalGoal} kg</span></div>
         <div class="w-full h-2.5 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-emerald-500" style="width:${pct}%"></div></div>
       </div>
       <div class="surface rounded-3xl p-6 space-y-3">
