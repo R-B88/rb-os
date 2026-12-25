@@ -1134,16 +1134,16 @@ function renderBodyChart() {
     ? [bodyComp[0][meta.key], bodyComp[0][meta.key]]
     : bodyComp.map((x) => x[meta.key]);
 
-  const datasets = [
+    const datasets = [
     {
       label: meta.label,
       data: seriesData,
       borderColor: meta.color,
-      backgroundColor: meta.color + '20',
-      borderWidth: 2.5,
-      pointRadius: 4,
-      fill: true,
-      tension: 0.35,
+      backgroundColor: meta.color,
+      showLine: false,      // Supprime la ligne qui relie les pesées
+      fill: false,          // Supprime le remplissage vert sous les points
+      pointRadius: 6,       // Rend les points de mesure plus visibles
+      pointHoverRadius: 8,
     },
   ];
 
