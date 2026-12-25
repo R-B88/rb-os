@@ -1,14 +1,14 @@
 // =====================================================
-// RB.OS V3 — Dynamic Supabase + Motivation + Snail Chart
+// JARBIS — Dynamic Supabase + Motivation + Snail Chart
 // =====================================================
 const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_2kp8HNiHhqWJ5eMT0PeJtQ_bLkr1Ysu';
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-const THEME_KEY = 'rb_os_theme_pref';
-const TARGETS_KEY = 'rb_os_targets_v3';
-const HADITH_LOOP_KEY = 'rb_os_hadiths_10_v2';
+const THEME_KEY = 'jarbis_theme_pref';
+const TARGETS_KEY = 'jarbis_targets_v4';
+const HADITH_LOOP_KEY = 'jarbis_hadiths_10_v2';
 
 const DEFAULT_TARGETS = {
   kcal: 2000,
@@ -16,10 +16,22 @@ const DEFAULT_TARGETS = {
   carbs: 210,
   fat: 55,
   water: 2.0,
+  steps: 8000,
+  quranPages: 1,
   renfoWeekly: 2,
   courseWeekly: 3,
   monthlyKm: 60,
 };
+
+const SPORT_TYPES = [
+  { code: 'run',      label: 'Course' },
+  { code: 'strength', label: 'Renfo' },
+  { code: 'mobility', label: 'Mobilité' },
+  { code: 'football', label: 'Football' },
+  { code: 'padel',    label: 'Padel' },
+  { code: 'cardio',   label: 'Cardio' },
+  { code: 'swimming', label: 'Natation' },
+];
 
 const BODY_METRICS = [
   { key: 'weight',   label: 'Poids',               unit: 'kg',   color: '#3b82f6' },
@@ -32,12 +44,6 @@ const BODY_METRICS = [
   { key: 'protein',  label: 'Protéines',           unit: '%',    color: '#14b8a6' },
 ];
 
-// Utilitaire : date + N mois au format YYYY-MM-DD
-function addMonthsISO(dateStr, months) {
-  const d = new Date(dateStr + 'T12:00:00');
-  d.setMonth(d.getMonth() + months);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 const NAV_ITEMS = [
   { id: 'home', label: 'Accueil', icon: 'home' },
   { id: 'snail', label: 'Escargot', icon: 'disc-3' },
@@ -56,8 +62,6 @@ let selectedMetric = 'weight';
 let selectedDailyDate = todayISO();
 let calendarMonth = new Date();
 calendarMonth.setDate(1);
-
-// Par défaut sur le mois en cours pour le tableau de bord en escargot
 let snailRange = getCurrentMonthRange();
 
 let targets = loadTargets();
@@ -74,6 +78,12 @@ function todayISO() {
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
 }
 
+function addMonthsISO(dateStr, months) {
+  const d = new Date(dateStr + 'T12:00:00');
+  d.setMonth(d.getMonth() + months);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function getCurrentMonthRange() {
   const n = new Date();
   const y = n.getFullYear();
@@ -84,10 +94,39 @@ function getCurrentMonthRange() {
   return { start, end };
 }
 
+// Semaine calendaire en cours : lundi -> dimanche
+function getCurrentWeekBounds() {
+  const now = new Date();
+  const day = (now.getDay() + 6) % 7; // 0 = lundi, 6 = dimanche
+  const monday = new Date(now);
+  monday.setHours(12, 0, 0, 0);
+  monday.setDate(now.getDate() - day);
+
+  const sunday = new Date(monday);
+  sunday.setDate(monday.getDate() + 6);
+
+  const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const dates = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    dates.push(toISO(d));
+  }
+  return { start: toISO(monday), end: toISO(sunday), dates };
+}
+
 function formatShortDateFR(dateStr) {
   if (!dateStr) return '—';
   const [y, m, d] = dateStr.split('-');
   return `${d}/${m}/${y}`;
+}
+
+function sportCodeToLabel(code) {
+  return SPORT_TYPES.find((s) => s.code === code)?.label || 'Sport';
+}
+
+function sportLabelToCode(label) {
+  return SPORT_TYPES.find((s) => s.label === label)?.code || 'other';
 }
 
 function loadTargets() {
@@ -119,53 +158,73 @@ function getNextWeightGoal(currentWeight) {
 }
 
 // =====================================================
-// SCORE D'ACCOMPLISSEMENT (MOTIVATION & ESCARGOT)
+// SCORE D'ACCOMPLISSEMENT (SEMAINE CALENDAIRE LUN -> DIM)
 // =====================================================
 function getDayScore(dateStr) {
   const log = dailyLogs[dateStr];
   const hasSport = workouts.some((w) => w.date === dateStr);
-  if (!log && !hasSport) return { score: 0, logged: false, kcalOk: false, prayersOk: false, hasSport: false };
+  if (!log && !hasSport) return { score: 0, logged: false, kcalOk: false, prayersOk: false, hasSport: false, stepsOk: false, quranOk: false };
 
-  const kcalTarget = log?.targetsSnapshot?.kcal || targets.kcal;
-  const kcalOk = Boolean(log && log.kcal > 0 && log.kcal <= kcalTarget + 100);
+  const snap = log?.targetsSnapshot || targets;
+  const kcalOk = Boolean(log && log.kcal > 0 && log.kcal <= (snap.kcal || targets.kcal) + 100);
   const prayersOk = Boolean(log && log.prayers === 5);
+  const stepsOk = Boolean(log && (log.steps || 0) >= (snap.steps || targets.steps || 8000));
+  const quranOk = Boolean(log && (log.quranPages || 0) >= (snap.quranPages || targets.quranPages || 1));
 
   let pts = 0;
-  if (kcalOk) pts += 40;
-  if (prayersOk) pts += 30;
-  if (hasSport) pts += 30;
-  return { score: pts, logged: true, kcalOk, prayersOk, hasSport };
+  if (kcalOk) pts += 30;
+  if (prayersOk) pts += 25;
+  if (hasSport) pts += 25;
+  if (stepsOk) pts += 10;
+  if (quranOk) pts += 10;
+  return { score: pts, logged: true, kcalOk, prayersOk, hasSport, stepsOk, quranOk };
+}
+
+function getWeeklyCounts() {
+  const { start, end } = getCurrentWeekBounds();
+  const weekWorkouts = workouts.filter((w) => w.date >= start && w.date <= end);
+  return {
+    start,
+    end,
+    total: weekWorkouts.length,
+    renfo: weekWorkouts.filter((w) => w.type === 'Renfo').length,
+    course: weekWorkouts.filter((w) => w.type === 'Course').length,
+  };
 }
 
 function getWeeklyMomentum() {
-  const now = new Date();
+  const { start, end, dates } = getCurrentWeekBounds();
   let kcalDays = 0;
   let prayerDays = 0;
+  let stepsDays = 0;
+  let quranDays = 0;
   let loggedDays = 0;
 
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(now.getTime() - i * 86400000);
-    const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  dates.forEach((ds) => {
     const info = getDayScore(ds);
     if (info.logged) loggedDays++;
     if (info.kcalOk) kcalDays++;
     if (info.prayersOk) prayerDays++;
-  }
+    if (info.stepsOk) stepsDays++;
+    if (info.quranOk) quranDays++;
+  });
 
   const weekly = getWeeklyCounts();
   const sportTarget = Math.max(1, (targets.renfoWeekly || 0) + (targets.courseWeekly || 0));
-  const sportRatio = Math.min(1, (weekly.renfo + weekly.course) / sportTarget);
+  const sportRatio = Math.min(1, weekly.total / sportTarget);
   const kcalRatio = kcalDays / 7;
   const prayerRatio = prayerDays / 7;
+  const stepsRatio = stepsDays / 7;
+  const quranRatio = quranDays / 7;
 
-  const totalPct = Math.round((0.40 * sportRatio + 0.35 * kcalRatio + 0.25 * prayerRatio) * 100);
+  const totalPct = Math.round((0.30 * sportRatio + 0.30 * kcalRatio + 0.20 * prayerRatio + 0.10 * stepsRatio + 0.10 * quranRatio) * 100);
   const presencePct = Math.round((loggedDays / 7) * 100);
 
   let message = 'Relance douce sur la prochaine séance — un pas à la fois.';
   if (totalPct >= 80) message = 'Semaine solide : la constance paie.';
   else if (totalPct >= 50) message = 'Bonne traction, garde le rythme jusqu’à dimanche.';
 
-  return { totalPct, presencePct, kcalDays, prayerDays, weekly, sportTarget, message };
+  return { start, end, totalPct, presencePct, kcalDays, prayerDays, stepsDays, quranDays, weekly, sportTarget, message };
 }
 
 // =====================================================
@@ -329,19 +388,19 @@ async function syncFromSupabase() {
         carbs: Number(meta.carbs ?? 0),
         fat: Number(meta.fat ?? 0),
         water: Number(meta.water ?? 0),
+        steps: Number(meta.steps ?? 0),
         prayers: Number(meta.prayers ?? 0) === 5 ? 5 : 0,
-        reading: Number(meta.reading ?? 0),
+        quranPages: Number(meta.quranPages ?? meta.reading ?? 0),
         adhkar: Boolean(meta.adhkar),
         gratitude: meta.gratitude || meta.text || '',
         targetsSnapshot: meta.targetsSnapshot || { ...targets },
       };
 
       if (row.sport_type && row.sport_type !== 'none') {
-        const typeLabel = row.sport_type === 'run' ? 'Course' : row.sport_type === 'strength' ? 'Renfo' : 'Mobilité';
         parsedWorkouts.push({
           id: row.log_date,
           date: row.log_date,
-          type: typeLabel,
+          type: sportCodeToLabel(row.sport_type),
           feeling: Number(row.energy ?? 3),
           comment: meta.workoutComment || meta.text || '',
         });
@@ -381,20 +440,12 @@ async function redrawHadithLoop() {
 }
 
 function exportBackupJSON() {
-  const payload = {
-    exportedAt: new Date().toISOString(),
-    targets,
-    weightGoals,
-    bodyComp,
-    dailyLogs,
-    workouts,
-    specialPeriods,
-  };
+  const payload = { exportedAt: new Date().toISOString(), targets, weightGoals, bodyComp, dailyLogs, workouts, specialPeriods };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `rb-os-backup-${todayISO()}.json`;
+  a.download = `jarbis-backup-${todayISO()}.json`;
   a.click();
   URL.revokeObjectURL(url);
   showToast('Backup JSON téléchargé');
@@ -448,16 +499,6 @@ function openDailyForDate(dateStr) {
   navigate('daily');
 }
 
-function getWeeklyCounts() {
-  const now = new Date();
-  const cutoff = new Date(now.getTime() - 6 * 86400000).toISOString().slice(0, 10);
-  const weekWorkouts = workouts.filter((w) => w.date >= cutoff);
-  return {
-    renfo: weekWorkouts.filter((w) => w.type === 'Renfo').length,
-    course: weekWorkouts.filter((w) => w.type === 'Course').length,
-  };
-}
-
 // =====================================================
 // VIEWS
 // =====================================================
@@ -472,10 +513,8 @@ function renderView() {
     container.innerHTML = `
       <div class="surface rounded-3xl p-8 max-w-md mx-auto mt-10 text-center space-y-4 fade-in">
         <h1 class="text-xl font-semibold text-theme-primary">Connexion requise</h1>
-        <p class="text-sm text-theme-secondary">Connecte-toi à ton compte Supabase pour charger tes données RB.OS et la boucle des 10 hadiths.</p>
-        <button onclick="openLockModal()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
-          Ouvrir la connexion
-        </button>
+        <p class="text-sm text-theme-secondary">Connecte-toi à ton compte Supabase pour charger JARBIS et la boucle des 10 hadiths.</p>
+        <button onclick="openLockModal()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold transition">Ouvrir la connexion</button>
       </div>
     `;
     return;
@@ -491,11 +530,12 @@ function renderView() {
   else if (currentView === 'settings') renderSettings(container);
 }
 
-// 1. ACCUEIL (Motivation + 10 Hadiths + 3 KPIs + Prochain Palier)
+// 1. ACCUEIL (Semaine calendaire Lundi -> Dimanche + 8000 pas + Coran pages)
 function renderHome(container) {
   const today = todayISO();
-  const todayLog = dailyLogs[today] || { kcal: 0, water: 0, targetsSnapshot: targets };
+  const todayLog = dailyLogs[today] || { kcal: 0, water: 0, steps: 0, quranPages: 0, targetsSnapshot: targets };
   const kcalTarget = todayLog.targetsSnapshot?.kcal || targets.kcal;
+  const stepsTarget = todayLog.targetsSnapshot?.steps || targets.steps || 8000;
   const kcalPct = Math.min(100, Math.round((todayLog.kcal / (kcalTarget || 1)) * 100));
   const momentum = getWeeklyMomentum();
 
@@ -524,16 +564,16 @@ function renderHome(container) {
         </button>
       </div>
 
-      <!-- Carte Motivation : Accomplissement de la semaine (%) -->
+      <!-- Motivation : Semaine en cours (Lun -> Dim) -->
       <div class="surface rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         <div class="space-y-2 flex-1">
           <div class="flex items-center gap-2 text-xs font-medium text-emerald-500">
             <i data-lucide="flame" class="w-4 h-4"></i>
-            <span>Accomplissement de la semaine (7 derniers jours)</span>
+            <span>Accomplissement de la semaine (${formatShortDateFR(momentum.start)} → ${formatShortDateFR(momentum.end)})</span>
           </div>
-          <div class="flex items-baseline gap-3">
+          <div class="flex items-baseline gap-3 flex-wrap">
             <span class="text-4xl font-bold tracking-tight text-theme-primary">${momentum.totalPct}%</span>
-            <span class="text-xs text-theme-secondary">Présence : ${momentum.presencePct}% • Kcal OK : ${momentum.kcalDays}/7 • Prières 5/5 : ${momentum.prayerDays}/7</span>
+            <span class="text-xs text-theme-secondary">Kcal : ${momentum.kcalDays}/7 • Prières : ${momentum.prayerDays}/7 • Pas : ${momentum.stepsDays}/7 • Coran : ${momentum.quranDays}/7</span>
           </div>
           <div class="w-full h-2 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden">
             <div class="h-full rounded-full bg-emerald-500 transition-all" style="width:${momentum.totalPct}%"></div>
@@ -559,13 +599,11 @@ function renderHome(container) {
             <button onclick="redrawHadithLoop()" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-500 text-xs font-medium">Nouveau tirage</button>
           </div>
         </div>
-
         <div dir="rtl" class="text-right py-1">
           <p class="font-arabic text-2xl sm:text-[1.75rem] font-normal text-theme-primary leading-loose">
             ${hadith ? `« ${hadith.arabic} »` : 'Aucun hadith chargé.'}
           </p>
         </div>
-
         <div class="mt-5 pt-4 border-t border-theme flex flex-wrap items-center justify-between gap-2 text-xs">
           <span class="text-theme-secondary font-medium">${hadith?.topic || 'Tirage quotidien (10 max)'}</span>
           <span dir="rtl" class="font-arabic text-sm text-theme-muted">${hadith?.source || ''}</span>
@@ -576,7 +614,7 @@ function renderHome(container) {
       <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         <div onclick="openDailyForDate('${today}')" class="surface rounded-2xl p-6 cursor-pointer hover:border-emerald-500/40 transition flex flex-col justify-between">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-theme-secondary">Nutrition du jour</span>
+            <span class="text-xs font-medium text-theme-secondary">Nutrition & Pas</span>
             <i data-lucide="utensils" class="w-4 h-4 text-theme-muted"></i>
           </div>
           <div class="mt-4">
@@ -589,28 +627,28 @@ function renderHome(container) {
             </div>
           </div>
           <div class="mt-4 pt-3 border-t border-theme flex items-center justify-between text-xs text-theme-secondary">
-            <span class="flex items-center gap-1.5"><i data-lucide="droplets" class="w-3.5 h-3.5 text-sky-500"></i> ${Number(todayLog.water || 0).toFixed(1)} L / ${Number(targets.water).toFixed(1)} L</span>
-            <span class="text-emerald-500 font-medium">${kcalPct}%</span>
+            <span><i data-lucide="footprints" class="w-3.5 h-3.5 inline text-emerald-500"></i> ${(todayLog.steps || 0).toLocaleString('fr-FR')} / ${stepsTarget.toLocaleString('fr-FR')} pas</span>
+            <span><i data-lucide="droplets" class="w-3.5 h-3.5 inline text-sky-500"></i> ${Number(todayLog.water || 0).toFixed(1)} L</span>
           </div>
         </div>
 
         <div onclick="navigate('sport')" class="surface rounded-2xl p-6 cursor-pointer hover:border-emerald-500/40 transition flex flex-col justify-between">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-theme-secondary">Sport (7 jours)</span>
+            <span class="text-xs font-medium text-theme-secondary">Sport (lun → dim)</span>
             <i data-lucide="activity" class="w-4 h-4 text-theme-muted"></i>
           </div>
           <div class="mt-4 space-y-3">
             <div class="flex items-center justify-between">
-              <span class="text-sm text-theme-secondary">Renforcement</span>
-              <span class="text-sm font-semibold text-theme-primary">${momentum.weekly.renfo} / ${targets.renfoWeekly}</span>
+              <span class="text-sm text-theme-secondary">Total séances</span>
+              <span class="text-sm font-semibold text-theme-primary">${momentum.weekly.total} / ${momentum.sportTarget}</span>
             </div>
-            <div class="flex items-center justify-between">
-              <span class="text-sm text-theme-secondary">Course à pied</span>
-              <span class="text-sm font-semibold text-theme-primary">${momentum.weekly.course} / ${targets.courseWeekly}</span>
+            <div class="flex items-center justify-between text-xs text-theme-muted">
+              <span>Renfo : ${momentum.weekly.renfo}</span>
+              <span>Course : ${momentum.weekly.course}</span>
             </div>
           </div>
           <div class="mt-4 pt-3 border-t border-theme text-xs text-theme-muted flex items-center justify-between">
-            <span>Budget hebdo flexible</span>
+            <span>7 sports disponibles</span>
             <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
           </div>
         </div>
@@ -626,7 +664,7 @@ function renderHome(container) {
               <span class="text-sm text-theme-muted">kg</span>
               ${deltaToNext !== null ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-500">${Number(deltaToNext) > 0 ? `-${deltaToNext}` : 'Atteint'} kg → ${nextGoal.targetKg}</span>` : ''}
             </div>
-            <div class="text-xs text-emerald-500 font-medium mt-2">${deltaStart} kg depuis le 1er relevé</div>
+            <div class="text-xs text-blue-500 font-medium mt-2">${deltaStart} kg depuis le 1er relevé</div>
           </div>
           <div class="mt-4 pt-3 border-t border-theme text-xs text-theme-secondary flex items-center justify-between">
             <span>Cap : ${finalGoal.targetKg.toFixed(1)} kg</span>
@@ -636,7 +674,7 @@ function renderHome(container) {
       </div>
 
       <div class="flex flex-wrap items-center gap-3 pt-1">
-        <button onclick="openDailyForDate('${today}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
+        <button onclick="openDailyForDate('${today}')" class="btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition">
           <i data-lucide="plus" class="w-4 h-4"></i> Check-in du soir
         </button>
         <button onclick="navigate('agenda')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl surface text-theme-primary text-sm font-medium hover:border-emerald-500/40 transition">
@@ -647,7 +685,7 @@ function renderHome(container) {
   `;
 }
 
-// 2. TABLEAU DE BORD EN ESCARGOT (Spirale SVG sur plage personnalisée)
+// 2. ESCARGOT
 function renderSnail(container) {
   const start = new Date(snailRange.start + 'T12:00:00');
   const end = new Date(snailRange.end + 'T12:00:00');
@@ -660,7 +698,6 @@ function renderSnail(container) {
   const totalAvg = days.length ? Math.round(days.reduce((s, x) => s + x.score, 0) / days.length) : 0;
   const fullDays = days.filter((x) => x.score >= 70).length;
 
-  // Construction de la spirale d'Archimède (escargot)
   const cx = 210, cy = 210;
   const nodesSvg = days.map((item, idx) => {
     const t = idx / Math.max(1, days.length - 1);
@@ -818,7 +855,7 @@ function openDayDrawer(dateStr) {
   const periodsOnDay = specialPeriods.filter((p) => p.start_date <= dateStr && p.end_date >= dateStr);
   const content = document.getElementById('drawer-content');
 
-  let html = `<button onclick="openDailyForDate('${dateStr}')" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-medium transition">Éditer / Renseigner cette date</button>`;
+  let html = `<button onclick="openDailyForDate('${dateStr}')" class="btn-primary w-full py-2.5 rounded-xl text-xs font-semibold transition">Éditer / Renseigner cette date</button>`;
 
   if (periodsOnDay.length) {
     html += `<div class="space-y-2"><div class="text-xs font-semibold uppercase tracking-wider text-amber-500">Période spéciale</div>`;
@@ -832,19 +869,20 @@ function openDayDrawer(dateStr) {
     const snap = log.targetsSnapshot || targets;
     html += `
       <div class="space-y-3">
-        <div class="text-xs font-semibold uppercase tracking-wider text-emerald-500">Nutrition & Eau</div>
-        <div class="grid grid-cols-2 gap-3">
-          <div class="surface-subtle rounded-2xl p-3.5"><div class="text-[11px] text-theme-muted">Calories</div><div class="text-lg font-semibold text-theme-primary">${log.kcal} <span class="text-xs text-theme-muted font-normal">/ ${snap.kcal}</span></div></div>
-          <div class="surface-subtle rounded-2xl p-3.5"><div class="text-[11px] text-theme-muted">Eau</div><div class="text-lg font-semibold text-sky-500">${log.water} L <span class="text-xs text-theme-muted font-normal">/ ${snap.water} L</span></div></div>
+        <div class="text-xs font-semibold uppercase tracking-wider text-emerald-500">Nutrition, Eau & Pas</div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="surface-subtle rounded-2xl p-3"><div class="text-[10px] text-theme-muted">Calories</div><div class="text-sm font-semibold text-theme-primary">${log.kcal}</div></div>
+          <div class="surface-subtle rounded-2xl p-3"><div class="text-[10px] text-theme-muted">Eau</div><div class="text-sm font-semibold text-sky-500">${log.water} L</div></div>
+          <div class="surface-subtle rounded-2xl p-3"><div class="text-[10px] text-theme-muted">Pas</div><div class="text-sm font-semibold text-emerald-500">${(log.steps || 0).toLocaleString('fr-FR')}</div></div>
         </div>
       </div>
       <div class="space-y-3 pt-2 border-t border-theme">
         <div class="text-xs font-semibold uppercase tracking-wider text-amber-500">Spirituel</div>
         <div class="surface-subtle rounded-2xl p-4 space-y-2 text-sm">
-          <div class="flex justify-between"><span class="text-theme-secondary">Prières</span><span class="font-medium text-theme-primary">${log.prayers === 5 ? '5 / 5 ✅' : 'Non accomplies'}</span></div>
-          <div class="flex justify-between"><span class="text-theme-secondary">Lecture / Coran</span><span class="font-medium text-theme-primary">${log.reading || 0} min</span></div>
+          <div class="flex justify-between"><span class="text-theme-secondary">Prières</span><span class="font-medium text-theme-primary">${log.prayers === 5 ? '5 / 5' : '0 / 5'}</span></div>
+          <div class="flex justify-between"><span class="text-theme-secondary">Coran</span><span class="font-medium text-theme-primary">${log.quranPages || 0} / ${snap.quranPages || targets.quranPages || 1} page</span></div>
           <div class="flex justify-between"><span class="text-theme-secondary">Adhkar</span><span class="font-medium text-theme-primary">${log.adhkar ? 'Fait' : '—'}</span></div>
-          ${log.gratitude ? `<div class="pt-2 border-t border-theme text-xs italic text-theme-secondary">“${log.gratitude}”</div>` : ''}
+          ${log.gratitude ? `<div class="pt-2 border-t border-theme text-xs italic text-theme-secondary whitespace-pre-line">“${log.gratitude}”</div>` : ''}
         </div>
       </div>
     `;
@@ -872,10 +910,10 @@ function closeDayDrawer() {
   document.getElementById('day-drawer').classList.add('translate-x-full');
 }
 
-// 4. QUOTIDIEN (Rétroactif + Prières binaires 5/5 ou rien)
+// 4. QUOTIDIEN (Rétroactif + 8000 pas + Coran en pages + Gratitude textarea)
 function renderDaily(container) {
   const dateStr = selectedDailyDate || todayISO();
-  const log = dailyLogs[dateStr] || { kcal: 0, protein: 0, carbs: 0, fat: 0, water: 0, prayers: 0, reading: 0, adhkar: false, gratitude: '', targetsSnapshot: { ...targets } };
+  const log = dailyLogs[dateStr] || { kcal: 0, protein: 0, carbs: 0, fat: 0, water: 0, steps: 0, prayers: 0, quranPages: 0, adhkar: false, gratitude: '', targetsSnapshot: { ...targets } };
   const snap = log.targetsSnapshot || targets;
   const prayersDone = log.prayers === 5;
 
@@ -896,11 +934,12 @@ function renderDaily(container) {
       <form onsubmit="saveDailyForm(event)" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="surface rounded-3xl p-6 space-y-5">
           <div class="flex items-center justify-between">
-            <h2 class="font-semibold text-base text-theme-primary flex items-center gap-2"><i data-lucide="utensils" class="w-4 h-4 text-emerald-500"></i> Nutrition & Eau</h2>
+            <h2 class="font-semibold text-base text-theme-primary flex items-center gap-2"><i data-lucide="utensils" class="w-4 h-4 text-emerald-500"></i> Nutrition, Eau & Pas</h2>
             <span class="text-[11px] text-theme-muted">Cible : ${snap.kcal} kcal</span>
           </div>
           <div class="grid grid-cols-2 gap-4">
-            <div class="col-span-2"><label class="block text-xs text-theme-secondary mb-1.5">Calories (kcal)</label><input type="number" id="d-kcal" value="${log.kcal}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
+            <div><label class="block text-xs text-theme-secondary mb-1.5">Calories (kcal)</label><input type="number" id="d-kcal" value="${log.kcal}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
+            <div><label class="block text-xs text-theme-secondary mb-1.5">Pas (cible ${(snap.steps || targets.steps || 8000).toLocaleString('fr-FR')})</label><input type="number" id="d-steps" value="${log.steps || 0}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
             <div><label class="block text-xs text-theme-secondary mb-1.5">Protéines (g)</label><input type="number" id="d-protein" value="${log.protein}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
             <div><label class="block text-xs text-theme-secondary mb-1.5">Glucides (g)</label><input type="number" id="d-carbs" value="${log.carbs}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
             <div><label class="block text-xs text-theme-secondary mb-1.5">Lipides (g)</label><input type="number" id="d-fat" value="${log.fat}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
@@ -911,7 +950,6 @@ function renderDaily(container) {
         <div class="surface rounded-3xl p-6 space-y-5">
           <h2 class="font-semibold text-base text-theme-primary flex items-center gap-2"><i data-lucide="moon-star" class="w-4 h-4 text-amber-500"></i> Suivi Spirituel</h2>
 
-          <!-- Prières binaires : 5/5 ou rien -->
           <div class="space-y-2">
             <div class="flex justify-between text-xs">
               <span class="text-theme-secondary">Prières du jour (binaire)</span>
@@ -925,14 +963,18 @@ function renderDaily(container) {
           </div>
 
           <div class="grid grid-cols-2 gap-4">
-            <div><label class="block text-xs text-theme-secondary mb-1.5">Lecture / Coran (min)</label><input type="number" id="d-reading" value="${log.reading}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
+            <div><label class="block text-xs text-theme-secondary mb-1.5">Coran (pages • cible ${snap.quranPages || targets.quranPages || 1})</label><input type="number" id="d-quran" value="${log.quranPages || 0}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
             <div class="flex items-end"><label class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl surface-subtle cursor-pointer text-sm"><span class="text-theme-primary text-xs font-medium">Adhkar</span><input type="checkbox" id="d-adhkar" ${log.adhkar ? 'checked' : ''} class="accent-emerald-500 w-4 h-4" /></label></div>
           </div>
-          <div><label class="block text-xs text-theme-secondary mb-1.5">Gratitude / Note</label><input type="text" id="d-gratitude" value="${log.gratitude || ''}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
+
+          <div>
+            <label class="block text-xs text-theme-secondary mb-1.5">Gratitude / Note</label>
+            <textarea id="d-gratitude" rows="4" placeholder="Note tes victoires, ta gratitude ou ton ressenti du jour..." class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm resize-y">${log.gratitude || ''}</textarea>
+          </div>
         </div>
 
         <div class="lg:col-span-2 flex justify-end">
-          <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">Enregistrer le ${formatShortDateFR(dateStr)}</button>
+          <button type="submit" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-semibold transition">Enregistrer le ${formatShortDateFR(dateStr)}</button>
         </div>
       </form>
     </div>
@@ -957,8 +999,9 @@ async function saveDailyForm(e) {
     carbs: parseInt(document.getElementById('d-carbs').value, 10) || 0,
     fat: parseInt(document.getElementById('d-fat').value, 10) || 0,
     water: parseFloat(document.getElementById('d-water').value) || 0,
+    steps: parseInt(document.getElementById('d-steps').value, 10) || 0,
     prayers: parseInt(document.getElementById('d-prayers').value, 10) === 5 ? 5 : 0,
-    reading: parseInt(document.getElementById('d-reading').value, 10) || 0,
+    quranPages: parseInt(document.getElementById('d-quran').value, 10) || 0,
     adhkar: document.getElementById('d-adhkar').checked,
     gratitude: document.getElementById('d-gratitude').value.trim(),
     targetsSnapshot: prev.targetsSnapshot || { ...targets },
@@ -969,7 +1012,7 @@ async function saveDailyForm(e) {
     user_id: currentUser.id,
     log_date: dateStr,
     calories_kcal: parseInt(document.getElementById('d-kcal').value, 10) || 0,
-    sport_type: existingWorkout?.type === 'Course' ? 'run' : existingWorkout?.type === 'Renfo' ? 'strength' : existingWorkout ? 'other' : 'none',
+    sport_type: existingWorkout ? sportLabelToCode(existingWorkout.type) : 'none',
     energy: existingWorkout?.feeling || 4,
     notes: JSON.stringify(meta),
   }, { onConflict: 'user_id,log_date' });
@@ -982,7 +1025,7 @@ async function saveDailyForm(e) {
   await syncFromSupabase();
 }
 
-// 5. SPORT
+// 5. SPORT (7 disciplines sans champs supplémentaires)
 function renderSport(container) {
   const weekly = getWeeklyCounts();
   const today = todayISO();
@@ -990,7 +1033,7 @@ function renderSport(container) {
     <div class="space-y-6 fade-in">
       <div>
         <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Sport & Hebdo</h1>
-        <p class="text-sm text-theme-secondary mt-0.5">Séances synchronisées avec daily_logs</p>
+        <p class="text-sm text-theme-secondary mt-0.5">Semaine en cours (${formatShortDateFR(weekly.start)} → ${formatShortDateFR(weekly.end)})</p>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="surface rounded-2xl p-5 flex items-center justify-between">
@@ -1005,11 +1048,16 @@ function renderSport(container) {
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form onsubmit="addWorkout(event)" class="lg:col-span-5 surface rounded-3xl p-6 space-y-4">
           <h2 class="font-semibold text-base text-theme-primary">Ajouter une séance</h2>
-          <div><label class="block text-xs text-theme-secondary mb-1">Type</label><select id="w-type" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm"><option value="Course">Course</option><option value="Renfo">Renfo</option><option value="Mobilité">Mobilité</option></select></div>
+          <div>
+            <label class="block text-xs text-theme-secondary mb-1">Type</label>
+            <select id="w-type" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm">
+              ${SPORT_TYPES.map((s) => `<option value="${s.label}">${s.label}</option>`).join('')}
+            </select>
+          </div>
           <div><label class="block text-xs text-theme-secondary mb-1">Date</label><input type="date" id="w-date" value="${today}" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm" /></div>
           <div><label class="block text-xs text-theme-secondary mb-1">Ressenti (1 à 5)</label><input type="range" min="1" max="5" value="4" id="w-feeling" oninput="document.getElementById('w-feel-val').textContent=this.value+'/5'" class="w-full accent-emerald-500" /><div class="text-right text-xs text-emerald-500 font-medium" id="w-feel-val">4/5</div></div>
           <div><label class="block text-xs text-theme-secondary mb-1">Commentaire</label><textarea id="w-comment" rows="2" class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm"></textarea></div>
-          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">Valider la séance</button>
+          <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm font-semibold transition">Valider la séance</button>
         </form>
         <div class="lg:col-span-7 surface rounded-3xl p-6 space-y-4">
           <h2 class="font-semibold text-base text-theme-primary">Séances récentes</h2>
@@ -1030,7 +1078,7 @@ async function addWorkout(e) {
   const feeling = parseInt(document.getElementById('w-feeling').value, 10);
   const comment = document.getElementById('w-comment').value.trim();
   const prev = dailyLogs[date] || {};
-  const sportType = type === 'Course' ? 'run' : type === 'Renfo' ? 'strength' : 'other';
+  const sportType = sportLabelToCode(type);
 
   const { error } = await sb.from('daily_logs').upsert({
     user_id: currentUser.id,
@@ -1043,8 +1091,9 @@ async function addWorkout(e) {
       carbs: prev.carbs || 0,
       fat: prev.fat || 0,
       water: prev.water || 0,
+      steps: prev.steps || 0,
       prayers: prev.prayers || 0,
-      reading: prev.reading || 0,
+      quranPages: prev.quranPages || 0,
       adhkar: prev.adhkar || false,
       targetsSnapshot: prev.targetsSnapshot || { ...targets },
       workoutComment: comment,
@@ -1060,6 +1109,7 @@ async function addWorkout(e) {
   await syncFromSupabase();
 }
 
+// 6. POIDS & COMPOSITION (Horizon +3 mois, points bleus, axes calibrés, pré-remplissage)
 function renderBody(container) {
   const latest = bodyComp[bodyComp.length - 1];
   const first = bodyComp[0];
@@ -1068,7 +1118,6 @@ function renderBody(container) {
   const minVal = values.length ? Math.min(...values) : '—';
   const maxVal = values.length ? Math.max(...values) : '—';
 
-  // Calcul du prochain palier et du % d'accomplissement
   const nextGoal = latest ? getNextWeightGoal(latest.weight) : null;
   let milestonePct = 0;
   let deltaKg = null;
@@ -1084,15 +1133,10 @@ function renderBody(container) {
     milestonePct = Math.min(100, Math.max(0, Math.round(((blockStart - latest.weight) / totalSpan) * 100)));
     deltaKg = (latest.weight - nextGoal.targetKg).toFixed(1);
 
-    if (Number(deltaKg) <= 0) {
-      motivationLine = `${nextGoal.label} (${nextGoal.targetKg} kg) verrouillé ! Cap sur la suite.`;
-    } else if (milestonePct >= 75) {
-      motivationLine = `Dernière ligne droite vers ${nextGoal.targetKg} kg : la régularité paie.`;
-    } else if (milestonePct >= 40) {
-      motivationLine = `Belle traction vers ${nextGoal.label} (${nextGoal.targetKg} kg). Chaque pesée compte.`;
-    } else {
-      motivationLine = `Focus sur la constance : encore ${deltaKg} kg pour atteindre ${nextGoal.label} (${nextGoal.targetKg} kg).`;
-    }
+    if (Number(deltaKg) <= 0) motivationLine = `${nextGoal.label} (${nextGoal.targetKg} kg) verrouillé ! Cap sur la suite.`;
+    else if (milestonePct >= 75) motivationLine = `Dernière ligne droite vers ${nextGoal.targetKg} kg : la régularité paie.`;
+    else if (milestonePct >= 40) motivationLine = `Belle traction vers ${nextGoal.label} (${nextGoal.targetKg} kg). Chaque pesée compte.`;
+    else motivationLine = `Focus sur la constance : encore ${deltaKg} kg pour atteindre ${nextGoal.label} (${nextGoal.targetKg} kg).`;
   }
 
   container.innerHTML = `
@@ -1102,12 +1146,11 @@ function renderBody(container) {
           <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Poids & Composition</h1>
           <p class="text-sm text-theme-secondary mt-0.5">Horizon dégagé : aujourd'hui + 3 mois</p>
         </div>
-        <button onclick="document.getElementById('weighin-form-wrap').classList.toggle('hidden')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
+        <button onclick="openWeighInForm()" class="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition">
           <i data-lucide="plus" class="w-4 h-4"></i> Nouvelle pesée
         </button>
       </div>
 
-      <!-- Bandeau motivant : % d'accomplissement vers le prochain palier -->
       ${nextGoal ? `
         <div class="surface rounded-3xl p-5 sm:p-6 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1187,13 +1230,31 @@ function renderBody(container) {
   renderBodyChart();
 }
 
+function openWeighInForm() {
+  const wrap = document.getElementById('weighin-form-wrap');
+  wrap.classList.toggle('hidden');
+  if (!wrap.classList.contains('hidden')) {
+    const latest = bodyComp[bodyComp.length - 1];
+    document.getElementById('b-date').value = todayISO();
+    if (latest) {
+      document.getElementById('b-weight').value = latest.weight ?? '';
+      document.getElementById('b-bmr').value = latest.bmr ?? '';
+      document.getElementById('b-fat').value = latest.fat ?? '';
+      document.getElementById('b-muscle').value = latest.muscle ?? '';
+      document.getElementById('b-visceral').value = latest.visceral ?? '';
+      document.getElementById('b-bmi').value = latest.bmi ?? '';
+      document.getElementById('b-water').value = latest.water ?? '';
+      document.getElementById('b-protein').value = latest.protein ?? '';
+    }
+  }
+}
+
 function selectBodyMetric(key) {
   selectedMetric = key;
   renderView();
   lucide.createIcons();
 }
 
-// 3. Graphique avec horizon +3 mois, points bleus isolés et axes calibrés
 function renderBodyChart() {
   const ctx = document.getElementById('bodyChart');
   if (!ctx) return;
@@ -1202,14 +1263,12 @@ function renderBodyChart() {
   const today = todayISO();
   const endDate = addMonthsISO(today, 3);
 
-  // Construction de l'axe des dates : de la première pesée (ou aujourd'hui) jusqu'à aujourd'hui + 3 mois
   const startDate = bodyComp.length && bodyComp[0].date < today ? bodyComp[0].date : today;
   const labels = [];
   for (let d = new Date(startDate + 'T12:00:00'); d <= new Date(endDate + 'T12:00:00'); d.setDate(d.getDate() + 1)) {
     labels.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
   }
 
-  // Mapping des mesures réelles (null sur les jours sans pesée)
   const dataByDate = {};
   bodyComp.forEach((x) => { dataByDate[x.date] = x[meta.key]; });
   const seriesData = labels.map((d) => (dataByDate[d] !== undefined ? dataByDate[d] : null));
@@ -1220,7 +1279,7 @@ function renderBodyChart() {
       data: seriesData,
       borderColor: meta.color,
       backgroundColor: meta.color,
-      showLine: false,     // Points seuls pour les mesures (distinct des lignes d'objectif)
+      showLine: false,
       fill: false,
       pointRadius: 5.5,
       pointHoverRadius: 8,
@@ -1228,7 +1287,6 @@ function renderBodyChart() {
     },
   ];
 
-  // Paramétrage fin de l'axe Y selon la métrique
   const yScale = {
     grid: { color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' },
     ticks: { color: isDark ? '#71717a' : '#64748b' },
@@ -1330,7 +1388,7 @@ async function addWeighIn(e) {
   await syncFromSupabase();
 }
 
-// 7. OBJECTIFS
+// 7. OBJECTIFS + FORMULAIRE PÉRIODES SPÉCIALES
 function renderGoals(container) {
   const finalGoal = weightGoals.find((g) => g.isFinal)?.targetKg ?? 89.0;
   const latest = bodyComp[bodyComp.length - 1]?.weight ?? 100.9;
@@ -1340,6 +1398,7 @@ function renderGoals(container) {
   container.innerHTML = `
     <div class="space-y-6 fade-in">
       <div><h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Objectifs & Cap</h1><p class="text-sm text-theme-secondary mt-0.5">Vision 2027 & périodes spéciales Supabase</p></div>
+
       <div class="surface rounded-3xl p-6 space-y-4">
         <div class="flex justify-between text-xs text-theme-secondary"><span>Actuel : <strong class="text-theme-primary">${Number(latest).toFixed(1)} kg</strong></span><span class="text-emerald-500 font-semibold">${pct}% vers ${finalGoal} kg</span></div>
         <div class="w-full h-2.5 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-emerald-500" style="width:${pct}%"></div></div>
@@ -1347,12 +1406,77 @@ function renderGoals(container) {
           ${weightGoals.map((g) => `<div class="surface-subtle rounded-xl p-3"><div class="text-theme-muted">${g.label}</div><div class="font-semibold ${g.isFinal ? 'text-emerald-500' : 'text-amber-500'} mt-0.5">${g.targetKg} kg</div></div>`).join('')}
         </div>
       </div>
-      <div class="surface rounded-3xl p-6 space-y-3">
-        <h2 class="text-sm font-semibold text-theme-primary">Périodes spéciales (${specialPeriods.length})</h2>
-        ${specialPeriods.map((p) => `<div class="surface-subtle rounded-2xl p-3.5 flex items-center justify-between text-xs"><span class="font-medium text-theme-primary">${p.title}</span><span class="font-mono text-theme-muted">${p.start_date} → ${p.end_date}</span></div>`).join('') || '<p class="text-xs text-theme-muted">Aucune période.</p>'}
+
+      <div class="surface rounded-3xl p-6 space-y-4">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-sm font-semibold text-theme-primary">Périodes spéciales (${specialPeriods.length})</h2>
+          <button onclick="document.getElementById('sp-form').classList.toggle('hidden')" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-500 text-xs font-semibold">+ Ajouter</button>
+        </div>
+
+        <form id="sp-form" onsubmit="addSpecialPeriod(event)" class="hidden surface-subtle rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="sm:col-span-2">
+            <label class="text-theme-secondary">Titre</label>
+            <input type="text" id="sp-title" required placeholder="Ex: Vacances / Déplacement Maroc" class="w-full mt-1 px-3 py-2 rounded-xl surface text-theme-primary text-sm" />
+          </div>
+          <div>
+            <label class="text-theme-secondary">Date de début</label>
+            <input type="date" id="sp-start" value="${todayISO()}" required class="w-full mt-1 px-3 py-2 rounded-xl surface text-theme-primary text-sm" />
+          </div>
+          <div>
+            <label class="text-theme-secondary">Date de fin</label>
+            <input type="date" id="sp-end" value="${todayISO()}" required class="w-full mt-1 px-3 py-2 rounded-xl surface text-theme-primary text-sm" />
+          </div>
+          <div>
+            <label class="text-theme-secondary">Catégorie</label>
+            <select id="sp-category" class="w-full mt-1 px-3 py-2 rounded-xl surface text-theme-primary text-sm">
+              <option value="travel">Voyage</option>
+              <option value="family">Famille</option>
+              <option value="recovery">Récupération</option>
+              <option value="other">Autre</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-theme-secondary">Notes</label>
+            <input type="text" id="sp-notes" placeholder="Optionnel" class="w-full mt-1 px-3 py-2 rounded-xl surface text-theme-primary text-sm" />
+          </div>
+          <div class="sm:col-span-2 flex justify-end pt-1">
+            <button type="submit" class="btn-primary px-5 py-2 rounded-xl text-xs font-semibold">Enregistrer la période</button>
+          </div>
+        </form>
+
+        <div class="space-y-2.5">
+          ${specialPeriods.map((p) => `<div class="surface-subtle rounded-2xl p-3.5 flex items-center justify-between gap-2 text-xs"><div><div class="font-medium text-theme-primary">${p.title}</div>${p.notes ? `<div class="text-theme-muted mt-0.5">${p.notes}</div>` : ''}</div><span class="font-mono text-theme-muted shrink-0">${p.start_date} → ${p.end_date}</span></div>`).join('') || '<p class="text-xs text-theme-muted">Aucune période.</p>'}
+        </div>
       </div>
     </div>
   `;
+}
+
+async function addSpecialPeriod(e) {
+  e.preventDefault();
+  if (!currentUser) return;
+  const start = document.getElementById('sp-start').value;
+  const end = document.getElementById('sp-end').value;
+  if (end < start) {
+    showToast('La date de fin doit suivre la date de début');
+    return;
+  }
+
+  const { error } = await sb.from('special_periods').insert({
+    user_id: currentUser.id,
+    title: document.getElementById('sp-title').value.trim(),
+    start_date: start,
+    end_date: end,
+    category: document.getElementById('sp-category').value,
+    notes: document.getElementById('sp-notes').value.trim() || null,
+  });
+
+  if (error) {
+    showToast(`Erreur : ${error.message}`);
+    return;
+  }
+  showToast('Période spéciale ajoutée');
+  await syncFromSupabase();
 }
 
 // 8. PARAMÈTRES + EXPORT JSON
@@ -1363,10 +1487,12 @@ function renderSettings(container) {
       <form onsubmit="saveSettingsForm(event)" class="surface rounded-3xl p-6 space-y-5">
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div><label class="text-xs text-theme-secondary">Calories</label><input type="number" id="s-kcal" value="${targets.kcal}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
+          <div><label class="text-xs text-theme-secondary">Pas / jour</label><input type="number" id="s-steps" value="${targets.steps}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
+          <div><label class="text-xs text-theme-secondary">Coran (pages/j)</label><input type="number" id="s-quran" value="${targets.quranPages}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
+          <div><label class="text-xs text-theme-secondary">Eau (L)</label><input type="number" step="0.1" id="s-water" value="${targets.water}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-xs text-theme-secondary">Protéines (g)</label><input type="number" id="s-protein" value="${targets.protein}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-xs text-theme-secondary">Glucides (g)</label><input type="number" id="s-carbs" value="${targets.carbs}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-xs text-theme-secondary">Lipides (g)</label><input type="number" id="s-fat" value="${targets.fat}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-          <div><label class="text-xs text-theme-secondary">Eau (L)</label><input type="number" step="0.1" id="s-water" value="${targets.water}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-xs text-theme-secondary">Renfo / sem.</label><input type="number" id="s-renfo" value="${targets.renfoWeekly}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-xs text-theme-secondary">Course / sem.</label><input type="number" id="s-course" value="${targets.courseWeekly}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-xs text-theme-secondary">Km / mois</label><input type="number" id="s-km" value="${targets.monthlyKm}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
@@ -1375,7 +1501,7 @@ function renderSettings(container) {
           <button type="button" onclick="exportBackupJSON()" class="px-4 py-2 rounded-xl surface-subtle text-xs font-medium text-theme-primary hover:border-emerald-500/40 transition flex items-center gap-2">
             <i data-lucide="download" class="w-3.5 h-3.5"></i> Exporter backup JSON
           </button>
-          <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">Sauvegarder</button>
+          <button type="submit" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-semibold transition">Sauvegarder</button>
         </div>
       </form>
     </div>
@@ -1386,10 +1512,12 @@ function saveSettingsForm(e) {
   e.preventDefault();
   targets = {
     kcal: parseInt(document.getElementById('s-kcal').value, 10) || 2000,
+    steps: parseInt(document.getElementById('s-steps').value, 10) || 8000,
+    quranPages: parseInt(document.getElementById('s-quran').value, 10) || 1,
+    water: parseFloat(document.getElementById('s-water').value) || 2.0,
     protein: parseInt(document.getElementById('s-protein').value, 10) || 165,
     carbs: parseInt(document.getElementById('s-carbs').value, 10) || 210,
     fat: parseInt(document.getElementById('s-fat').value, 10) || 55,
-    water: parseFloat(document.getElementById('s-water').value) || 2.0,
     renfoWeekly: parseInt(document.getElementById('s-renfo').value, 10) || 2,
     courseWeekly: parseInt(document.getElementById('s-course').value, 10) || 3,
     monthlyKm: parseInt(document.getElementById('s-km').value, 10) || 60,
