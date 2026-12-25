@@ -1,7 +1,7 @@
 // =====================================================
 // RB.OS V3 — Dynamic Supabase + Motivation + Snail Chart
 // =====================================================
-const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
+const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';m
 const SUPABASE_ANON_KEY = 'sb_publishable_2kp8HNiHhqWJ5eMT0PeJtQ_bLkr1Ysu';
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -22,7 +22,7 @@ const DEFAULT_TARGETS = {
 };
 
 const BODY_METRICS = [
-  { key: 'weight',   label: 'Poids',               unit: 'kg',   color: '#10b981' },
+  { key: 'weight',   label: 'Poids',               unit: 'kg',   color: '#3b82f6' },
   { key: 'bmr',      label: 'Métabolisme de base', unit: 'kcal', color: '#6366f1' },
   { key: 'fat',      label: 'Graisse corporelle',  unit: '%',    color: '#f59e0b' },
   { key: 'muscle',   label: 'Masse musculaire',    unit: 'kg',   color: '#06b6d4' },
@@ -32,6 +32,12 @@ const BODY_METRICS = [
   { key: 'protein',  label: 'Protéines',           unit: '%',    color: '#14b8a6' },
 ];
 
+// Utilitaire : date + N mois au format YYYY-MM-DD
+function addMonthsISO(dateStr, months) {
+  const d = new Date(dateStr + 'T12:00:00');
+  d.setMonth(d.getMonth() + months);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 const NAV_ITEMS = [
   { id: 'home', label: 'Accueil', icon: 'home' },
   { id: 'snail', label: 'Escargot', icon: 'disc-3' },
@@ -1054,7 +1060,6 @@ async function addWorkout(e) {
   await syncFromSupabase();
 }
 
-// 6. POIDS & COMPOSITION (Paliers secondaires toujours visibles)
 function renderBody(container) {
   const latest = bodyComp[bodyComp.length - 1];
   const first = bodyComp[0];
@@ -1063,19 +1068,68 @@ function renderBody(container) {
   const minVal = values.length ? Math.min(...values) : '—';
   const maxVal = values.length ? Math.max(...values) : '—';
 
+  // Calcul du prochain palier et du % d'accomplissement
+  const nextGoal = latest ? getNextWeightGoal(latest.weight) : null;
+  let milestonePct = 0;
+  let deltaKg = null;
+  let motivationLine = 'Enregistre une première pesée pour lancer le suivi vers ton cap.';
+
+  if (latest && nextGoal) {
+    const startWeight = first ? first.weight : latest.weight;
+    const prevTargets = weightGoals
+      .filter((g) => g.targetKg > nextGoal.targetKg)
+      .sort((a, b) => a.targetKg - b.targetKg);
+    const blockStart = prevTargets.length ? prevTargets[0].targetKg : startWeight;
+    const totalSpan = Math.max(0.1, blockStart - nextGoal.targetKg);
+    milestonePct = Math.min(100, Math.max(0, Math.round(((blockStart - latest.weight) / totalSpan) * 100)));
+    deltaKg = (latest.weight - nextGoal.targetKg).toFixed(1);
+
+    if (Number(deltaKg) <= 0) {
+      motivationLine = `${nextGoal.label} (${nextGoal.targetKg} kg) verrouillé ! Cap sur la suite.`;
+    } else if (milestonePct >= 75) {
+      motivationLine = `Dernière ligne droite vers ${nextGoal.targetKg} kg : la régularité paie.`;
+    } else if (milestonePct >= 40) {
+      motivationLine = `Belle traction vers ${nextGoal.label} (${nextGoal.targetKg} kg). Chaque pesée compte.`;
+    } else {
+      motivationLine = `Focus sur la constance : encore ${deltaKg} kg pour atteindre ${nextGoal.label} (${nextGoal.targetKg} kg).`;
+    }
+  }
+
   container.innerHTML = `
     <div class="space-y-6 fade-in">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div><h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Poids & Composition</h1><p class="text-sm text-theme-secondary mt-0.5">Synchronisé avec body_metrics & weight_goals</p></div>
-        <button onclick="document.getElementById('weighin-form-wrap').classList.toggle('hidden')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition"><i data-lucide="plus" class="w-4 h-4"></i> Nouvelle pesée</button>
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight text-theme-primary">Poids & Composition</h1>
+          <p class="text-sm text-theme-secondary mt-0.5">Horizon dégagé : aujourd'hui + 3 mois</p>
+        </div>
+        <button onclick="document.getElementById('weighin-form-wrap').classList.toggle('hidden')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Nouvelle pesée
+        </button>
       </div>
+
+      <!-- Bandeau motivant : % d'accomplissement vers le prochain palier -->
+      ${nextGoal ? `
+        <div class="surface rounded-3xl p-5 sm:p-6 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-medium ${nextGoal.isFinal ? 'text-emerald-500' : 'text-amber-500'}">
+              <i data-lucide="target" class="w-4 h-4"></i>
+              <span>Prochain cap : ${nextGoal.label} (${nextGoal.targetKg} kg)</span>
+            </div>
+            <span class="text-2xl font-bold tracking-tight text-theme-primary">${milestonePct}%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden">
+            <div class="h-full rounded-full ${nextGoal.isFinal ? 'bg-emerald-500' : 'bg-amber-500'} transition-all" style="width:${milestonePct}%"></div>
+          </div>
+          <p class="text-xs text-theme-secondary">${motivationLine}</p>
+        </div>
+      ` : ''}
 
       <div id="weighin-form-wrap" class="hidden surface rounded-3xl p-6">
         <form onsubmit="addWeighIn(event)" class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           <div><label class="text-[11px] text-theme-secondary">Date</label><input type="date" id="b-date" value="${todayISO()}" required class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-[11px] text-theme-secondary">Poids (kg)</label><input type="number" step="0.1" id="b-weight" value="${latest?.weight ?? ''}" required class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-[11px] text-theme-secondary">BMR</label><input type="number" id="b-bmr" value="${latest?.bmr ?? ''}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
-          <div><label class="text-[11px] text-theme-secondary">Graisse (%)</label><input type="number" step="0.1" id="b-fat" value="${latest?.fat ?? ''}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
+          <div><label class="text-[11px] text-theme-secondary">Graisse (%)</label><input type="number" step="0.01" id="b-fat" value="${latest?.fat ?? ''}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-[11px] text-theme-secondary">Muscle (kg)</label><input type="number" step="0.1" id="b-muscle" value="${latest?.muscle ?? ''}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-[11px] text-theme-secondary">Viscéral</label><input type="number" id="b-visceral" value="${latest?.visceral ?? ''}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
           <div><label class="text-[11px] text-theme-secondary">IMC</label><input type="number" step="0.1" id="b-bmi" value="${latest?.bmi ?? ''}" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary"/></div>
@@ -1089,10 +1143,16 @@ function renderBody(container) {
 
       <div class="surface rounded-3xl p-6">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
-          <div><div class="text-xs uppercase tracking-wider text-theme-muted font-medium">Courbe sélectionnée</div><h2 class="text-lg font-semibold text-theme-primary mt-0.5">${meta.label} ${meta.unit ? `(${meta.unit})` : ''}</h2></div>
-          <div class="flex items-center gap-4 text-xs text-theme-secondary"><span>Min : <strong class="text-theme-primary">${minVal}</strong></span><span>Max : <strong class="text-theme-primary">${maxVal}</strong></span></div>
+          <div>
+            <div class="text-xs uppercase tracking-wider text-theme-muted font-medium">Courbe sélectionnée</div>
+            <h2 class="text-lg font-semibold text-theme-primary mt-0.5">${meta.label} ${meta.unit ? `(${meta.unit})` : ''}</h2>
+          </div>
+          <div class="flex items-center gap-4 text-xs text-theme-secondary">
+            <span>Min : <strong class="text-theme-primary">${minVal}</strong></span>
+            <span>Max : <strong class="text-theme-primary">${maxVal}</strong></span>
+          </div>
         </div>
-        <div class="relative h-64 w-full"><canvas id="bodyChart"></canvas></div>
+        <div class="relative h-72 w-full"><canvas id="bodyChart"></canvas></div>
         ${selectedMetric === 'weight' && weightGoals.length ? `
           <div class="flex flex-wrap gap-2 mt-4 pt-3 border-t border-theme text-[11px]">
             ${weightGoals.map((g) => `
@@ -1106,9 +1166,20 @@ function renderBody(container) {
 
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
         ${BODY_METRICS.map((m) => {
-          const val = latest ? latest[m.key] : '—';
-          const diff = latest && first ? (val - first[m.key]).toFixed(m.key === 'bmr' || m.key === 'visceral' ? 0 : 1) : '0.0';
-          return `<button onclick="selectBodyMetric('${m.key}')" class="surface metric-card rounded-2xl p-4 text-left ${m.key === selectedMetric ? 'active' : ''}"><div class="text-[11px] font-medium text-theme-secondary truncate">${m.label}</div><div class="text-xl font-semibold text-theme-primary mt-1.5">${val} <span class="text-xs font-normal text-theme-muted">${m.unit}</span></div><div class="text-[11px] mt-1 font-medium" style="color:${m.color}">${Number(diff) > 0 ? '+' : ''}${diff} ${m.unit}</div></button>`;
+          const rawVal = latest ? latest[m.key] : null;
+          const displayVal = rawVal === null
+            ? '—'
+            : m.key === 'fat'
+              ? Number(rawVal).toFixed(2).replace('.', ',')
+              : rawVal;
+          const diff = latest && first ? (latest[m.key] - first[m.key]).toFixed(m.key === 'bmr' || m.key === 'visceral' ? 0 : m.key === 'fat' ? 2 : 1) : '0.0';
+          return `
+            <button onclick="selectBodyMetric('${m.key}')" class="surface metric-card rounded-2xl p-4 text-left ${m.key === selectedMetric ? 'active' : ''}">
+              <div class="text-[11px] font-medium text-theme-secondary truncate">${m.label}</div>
+              <div class="text-xl font-semibold text-theme-primary mt-1.5">${displayVal} <span class="text-xs font-normal text-theme-muted">${m.unit}</span></div>
+              <div class="text-[11px] mt-1 font-medium" style="color:${m.color}">${Number(diff) > 0 ? '+' : ''}${String(diff).replace('.', ',')} ${m.unit}</div>
+            </button>
+          `;
         }).join('')}
       </div>
     </div>
@@ -1122,50 +1193,75 @@ function selectBodyMetric(key) {
   lucide.createIcons();
 }
 
+// 3. Graphique avec horizon +3 mois, points bleus isolés et axes calibrés
 function renderBodyChart() {
   const ctx = document.getElementById('bodyChart');
-  if (!ctx || !bodyComp.length) return;
+  if (!ctx) return;
   const meta = BODY_METRICS.find((m) => m.key === selectedMetric) || BODY_METRICS[0];
   const isDark = document.documentElement.classList.contains('dark');
-  const labels = bodyComp.length === 1
-    ? [bodyComp[0].date.slice(5), 'Cap']
-    : bodyComp.map((x) => x.date.slice(5));
-  const seriesData = bodyComp.length === 1
-    ? [bodyComp[0][meta.key], bodyComp[0][meta.key]]
-    : bodyComp.map((x) => x[meta.key]);
+  const today = todayISO();
+  const endDate = addMonthsISO(today, 3);
 
-    const datasets = [
+  // Construction de l'axe des dates : de la première pesée (ou aujourd'hui) jusqu'à aujourd'hui + 3 mois
+  const startDate = bodyComp.length && bodyComp[0].date < today ? bodyComp[0].date : today;
+  const labels = [];
+  for (let d = new Date(startDate + 'T12:00:00'); d <= new Date(endDate + 'T12:00:00'); d.setDate(d.getDate() + 1)) {
+    labels.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  }
+
+  // Mapping des mesures réelles (null sur les jours sans pesée)
+  const dataByDate = {};
+  bodyComp.forEach((x) => { dataByDate[x.date] = x[meta.key]; });
+  const seriesData = labels.map((d) => (dataByDate[d] !== undefined ? dataByDate[d] : null));
+
+  const datasets = [
     {
       label: meta.label,
       data: seriesData,
       borderColor: meta.color,
       backgroundColor: meta.color,
-      showLine: false,      // Supprime la ligne qui relie les pesées
-      fill: false,          // Supprime le remplissage vert sous les points
-      pointRadius: 6,       // Rend les points de mesure plus visibles
+      showLine: false,     // Points seuls pour les mesures (distinct des lignes d'objectif)
+      fill: false,
+      pointRadius: 5.5,
       pointHoverRadius: 8,
+      spanGaps: true,
     },
   ];
 
-  let suggestedMin;
-  let suggestedMax;
+  // Paramétrage fin de l'axe Y selon la métrique
+  const yScale = {
+    grid: { color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' },
+    ticks: { color: isDark ? '#71717a' : '#64748b' },
+  };
+
   if (selectedMetric === 'weight' && weightGoals.length) {
     const goalVals = weightGoals.map((g) => g.targetKg);
-    suggestedMin = Math.min(...goalVals, ...seriesData) - 1;
-    suggestedMax = Math.max(...goalVals, ...seriesData) + 1;
+    const actualVals = bodyComp.map((x) => x.weight);
+    yScale.suggestedMin = Math.min(...goalVals, ...actualVals) - 1;
+    yScale.suggestedMax = Math.max(...goalVals, ...actualVals) + 1;
 
     weightGoals.forEach((g) => {
       datasets.push({
         label: `${g.label} (${g.targetKg} kg)`,
         data: labels.map(() => g.targetKg),
         borderColor: g.isFinal ? '#10b981' : '#f59e0b',
-        borderWidth: g.isFinal ? 2.2 : 1.8,
+        borderWidth: g.isFinal ? 2.2 : 1.6,
         borderDash: g.isFinal ? [] : [6, 6],
         pointRadius: 0,
         pointHoverRadius: 0,
         fill: false,
       });
     });
+  } else if (selectedMetric === 'bmr') {
+    yScale.min = 1800;
+    yScale.max = 2500;
+    yScale.ticks.stepSize = 50;
+  } else if (selectedMetric === 'fat') {
+    yScale.ticks.stepSize = 0.5;
+    yScale.ticks.callback = (v) => Number(v).toFixed(2).replace('.', ',');
+  } else if (selectedMetric === 'muscle') {
+    yScale.ticks.stepSize = 0.5;
+    yScale.ticks.callback = (v) => Number(v).toFixed(1).replace('.', ',');
   }
 
   window.activeChart = new Chart(ctx, {
@@ -1179,15 +1275,31 @@ function renderBodyChart() {
           display: selectedMetric === 'weight' && weightGoals.length > 0,
           labels: { color: isDark ? '#a1a1aa' : '#64748b', boxWidth: 16, font: { size: 11 } },
         },
+        tooltip: {
+          callbacks: {
+            title: (items) => (items.length ? formatShortDateFR(items[0].label) : ''),
+            label: (item) => {
+              const val = item.raw;
+              if (val === null || val === undefined) return '';
+              if (selectedMetric === 'fat') return `${item.dataset.label} : ${Number(val).toFixed(2).replace('.', ',')} %`;
+              return `${item.dataset.label} : ${val} ${meta.unit}`.trim();
+            },
+          },
+        },
       },
       scales: {
-        x: { grid: { color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }, ticks: { color: isDark ? '#71717a' : '#64748b' } },
-        y: {
+        x: {
           grid: { color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' },
-          ticks: { color: isDark ? '#71717a' : '#64748b' },
-          suggestedMin,
-          suggestedMax,
+          ticks: {
+            color: isDark ? '#71717a' : '#64748b',
+            maxTicksLimit: 10,
+            callback: function (val) {
+              const raw = this.getLabelForValue(val);
+              return raw ? `${raw.slice(8, 10)}/${raw.slice(5, 7)}` : '';
+            },
+          },
         },
+        y: yScale,
       },
     },
   });
