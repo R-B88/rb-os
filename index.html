@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>RB.OS — Personal Operating System</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -10,22 +10,16 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
-          fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-          },
-          colors: {
-            accent: {
-              DEFAULT: '#10b981',
-              hover: '#059669',
-            }
-          }
+          fontFamily: { sans: ['Instrument Sans', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+          colors: { accent: { DEFAULT: '#10b981', hover: '#059669' } },
+          borderRadius: { xl: '0.95rem', '2xl': '1.4rem', '3xl': '1.9rem' }
         }
       }
     };
@@ -33,25 +27,32 @@
 
   <style>
     :root {
-      --bg-app: #f8f9fa;
+      --bg-app: #eef3f1;
       --bg-surface: #ffffff;
-      --bg-subtle: #f1f3f5;
-      --border: #e5e7eb;
-      --text-primary: #0f172a;
-      --text-secondary: #64748b;
-      --text-muted: #94a3b8;
-      --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.02);
+      --bg-subtle: #f1f6f4;
+      --border: rgba(13, 40, 33, 0.09);
+      --text-primary: #0d1b18;
+      --text-secondary: #4d635d;
+      --text-muted: #80948e;
+      --glass: rgba(255, 255, 255, 0.72);
+      --sky-1: rgba(16, 185, 129, 0.22);
+      --sky-2: rgba(56, 189, 248, 0.18);
+      --sky-3: rgba(251, 191, 36, 0.14);
+      --card-shadow: 0 1px 2px rgba(13, 40, 33, 0.04), 0 14px 36px -18px rgba(13, 40, 33, 0.18);
     }
-
     html.dark {
-      --bg-app: #09090b;
-      --bg-surface: #121215;
-      --bg-subtle: #1a1a1f;
-      --border: rgba(255, 255, 255, 0.08);
-      --text-primary: #f4f4f5;
-      --text-secondary: #a1a1aa;
-      --text-muted: #71717a;
-      --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.25);
+      --bg-app: #07100e;
+      --bg-surface: #0f1b18;
+      --bg-subtle: #162420;
+      --border: rgba(190, 255, 230, 0.09);
+      --text-primary: #ecf7f3;
+      --text-secondary: #9db5ae;
+      --text-muted: #6b837c;
+      --glass: rgba(15, 27, 24, 0.68);
+      --sky-1: rgba(16, 185, 129, 0.20);
+      --sky-2: rgba(56, 189, 248, 0.11);
+      --sky-3: rgba(251, 191, 36, 0.07);
+      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 18px 40px -20px rgba(0, 0, 0, 0.7);
     }
 
     * { box-sizing: border-box; }
@@ -59,9 +60,38 @@
     body {
       background-color: var(--bg-app);
       color: var(--text-primary);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
-      transition: background-color 0.25s ease, color 0.25s ease;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    /* Signature : l'horizon (lumière) et la boussole (cap) */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      pointer-events: none;
+      z-index: -1;
+    }
+    body::before {
+      inset: 0;
+      background:
+        radial-gradient(60% 45% at 75% -8%, var(--sky-1), transparent 70%),
+        radial-gradient(45% 40% at 20% -5%, var(--sky-2), transparent 70%),
+        radial-gradient(40% 30% at 100% 100%, var(--sky-3), transparent 70%);
+    }
+    body::after {
+      width: 720px; height: 720px;
+      top: -430px; right: -220px;
+      border-radius: 50%;
+      background: repeating-radial-gradient(circle, transparent 0 58px, var(--border) 58px 59px);
+      -webkit-mask: radial-gradient(circle, #000 35%, transparent 70%);
+      mask: radial-gradient(circle, #000 35%, transparent 70%);
+    }
+
+    h1, h2, h3, #app-content .text-3xl, #app-content .text-4xl, #app-content .text-5xl {
+      font-family: 'Bricolage Grotesque', 'Instrument Sans', sans-serif;
+      letter-spacing: -0.025em;
     }
 
     .surface {
@@ -69,52 +99,83 @@
       border: 1px solid var(--border);
       box-shadow: var(--card-shadow);
     }
-
     .surface-subtle {
       background-color: var(--bg-subtle);
       border: 1px solid var(--border);
     }
-
     .border-theme { border-color: var(--border); }
     .text-theme-primary { color: var(--text-primary); }
     .text-theme-secondary { color: var(--text-secondary); }
     .text-theme-muted { color: var(--text-muted); }
 
+    /* Verre dépoli réservé au cadre de l'app */
+    aside.surface, header.surface, #mobile-nav.surface {
+      background-color: var(--glass);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      backdrop-filter: blur(22px) saturate(160%);
+    }
+
+    .brand-mark {
+      background: conic-gradient(from 210deg, #10b981, #38bdf8, #fbbf24, #10b981);
+      color: #04130e;
+      font-family: 'Bricolage Grotesque', sans-serif;
+      box-shadow: 0 8px 20px -8px rgba(16, 185, 129, 0.7);
+    }
+
     .nav-btn {
-      transition: all 0.18s ease;
       color: var(--text-secondary);
+      border-radius: 999px;
+      transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
     }
-    .nav-btn:hover {
-      background-color: var(--bg-subtle);
-      color: var(--text-primary);
-    }
+    .nav-btn:hover { background-color: var(--bg-subtle); color: var(--text-primary); }
+    .nav-btn:active { transform: scale(0.96); }
     .nav-btn.active {
-      background-color: var(--bg-subtle);
+      background: linear-gradient(100deg, rgba(16, 185, 129, 0.22), rgba(56, 189, 248, 0.10));
       color: var(--text-primary);
       font-weight: 600;
-      box-shadow: inset 0 0 0 1px var(--border);
+      box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35);
     }
 
     .metric-card {
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: transform 0.25s cubic-bezier(.2,.8,.2,1), border-color 0.25s ease, box-shadow 0.25s ease;
     }
     .metric-card:hover {
-      transform: translateY(-2px);
-      border-color: rgba(16, 185, 129, 0.45);
+      transform: translateY(-4px);
+      border-color: rgba(16, 185, 129, 0.5);
+      box-shadow: 0 22px 40px -22px rgba(16, 185, 129, 0.55);
     }
     .metric-card.active {
       border-color: #10b981;
-      box-shadow: 0 0 0 1px #10b981, 0 8px 24px rgba(16, 185, 129, 0.12);
+      background-image: linear-gradient(160deg, rgba(16, 185, 129, 0.16), transparent 65%);
+      box-shadow: 0 0 0 1px #10b981, 0 22px 44px -22px rgba(16, 185, 129, 0.6);
     }
 
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    input:focus, select:focus, textarea:focus { border-color: rgba(16, 185, 129, 0.6); }
+    button:focus-visible, a:focus-visible { outline: 2px solid #10b981; outline-offset: 3px; }
+
+    .btn-primary {
+      background: linear-gradient(100deg, #10b981, #2dd4bf);
+      color: #04130e;
+      box-shadow: 0 12px 24px -12px rgba(16, 185, 129, 0.8);
+    }
+
+    #day-drawer { border-radius: 1.9rem 0 0 1.9rem; }
+    #day-drawer.translate-x-full { box-shadow: none; }
+
+    #mobile-nav { padding-bottom: 0.5rem; }
+
+    ::selection { background: rgba(16, 185, 129, 0.3); }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.25); border-radius: 999px; }
 
-    .fade-in { animation: fadeIn 0.24s ease-out; }
+    .fade-in { animation: fadeIn 0.35s cubic-bezier(.2,.8,.2,1); }
     @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(6px); }
+      from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
@@ -123,42 +184,44 @@
       line-height: 2;
       letter-spacing: 0;
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col md:flex-row">
 
   <!-- Toast container -->
-  <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+  <div id="toast-container" class="fixed top-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Desktop Sidebar -->
-  <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 surface border-r border-theme z-30">
+  <!-- Desktop Sidebar (flottante) -->
+  <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:top-3 md:bottom-3 md:left-3 rounded-3xl surface z-30">
     <div class="p-6 flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 font-bold text-sm tracking-tight">
-          RB
-        </div>
+        <div class="brand-mark w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm">RB</div>
         <div>
-          <div class="font-semibold text-sm tracking-tight text-theme-primary leading-none">RB.OS</div>
-          <div class="text-[11px] text-theme-muted mt-1">Cap & Constance</div>
+          <div class="font-semibold text-base tracking-tight text-theme-primary leading-none">RB.OS</div>
+          <div class="text-xs text-theme-muted mt-1.5">Cap & Constance</div>
         </div>
       </div>
     </div>
 
-    <nav class="flex-1 px-3 space-y-1 overflow-y-auto" id="desktop-nav"></nav>
+    <nav class="flex-1 px-3 space-y-1.5 overflow-y-auto" id="desktop-nav"></nav>
 
-    <div class="p-4 border-t border-theme space-y-3">
+    <div class="p-4 space-y-2.5">
       <div class="surface-subtle rounded-xl p-1 flex items-center justify-between text-xs" id="theme-switcher-desktop">
-        <button data-theme-choice="system" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Système">
+        <button data-theme-choice="system" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Système" aria-label="Thème système">
           <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
         </button>
-        <button data-theme-choice="light" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Clair">
+        <button data-theme-choice="light" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Clair" aria-label="Thème clair">
           <i data-lucide="sun" class="w-3.5 h-3.5"></i>
         </button>
-        <button data-theme-choice="dark" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Sombre">
+        <button data-theme-choice="dark" class="flex-1 py-1.5 rounded-lg flex items-center justify-center gap-1 transition" title="Sombre" aria-label="Thème sombre">
           <i data-lucide="moon" class="w-3.5 h-3.5"></i>
         </button>
       </div>
-      <button onclick="openLockModal()" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs text-theme-secondary hover:text-theme-primary surface-subtle transition">
+      <button onclick="openLockModal()" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-theme-secondary hover:text-theme-primary surface-subtle transition">
         <span class="flex items-center gap-2"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Session</span>
         <span id="auth-pill" class="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 font-medium">Cloud</span>
       </button>
@@ -168,38 +231,36 @@
   <!-- Mobile Header -->
   <header class="md:hidden sticky top-0 z-30 surface border-b border-theme px-4 py-3 flex items-center justify-between">
     <div class="flex items-center gap-2.5">
-      <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 font-bold text-xs">
-        RB
-      </div>
+      <div class="brand-mark w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs">RB</div>
       <span class="font-semibold text-sm tracking-tight text-theme-primary">RB.OS</span>
     </div>
     <div class="flex items-center gap-2">
-      <button id="mobile-theme-cycle" class="p-2 rounded-lg surface-subtle text-theme-secondary" aria-label="Changer de thème">
+      <button id="mobile-theme-cycle" class="p-2.5 rounded-full surface-subtle text-theme-secondary" aria-label="Changer de thème">
         <i data-lucide="sun-moon" class="w-4 h-4"></i>
       </button>
-      <button onclick="openLockModal()" class="p-2 rounded-lg surface-subtle text-theme-secondary" aria-label="Session">
+      <button onclick="openLockModal()" class="p-2.5 rounded-full surface-subtle text-theme-secondary" aria-label="Session">
         <i data-lucide="lock" class="w-4 h-4"></i>
       </button>
     </div>
   </header>
 
   <!-- Main Content -->
-  <main class="flex-1 md:ml-64 pb-24 md:pb-12">
+  <main class="flex-1 min-w-0 md:ml-[17.5rem] pb-28 md:pb-12">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10" id="app-content"></div>
   </main>
 
-  <!-- Mobile Bottom Navigation -->
-  <nav class="md:hidden fixed bottom-0 inset-x-0 surface border-t border-theme z-30 px-2 py-2 flex items-center justify-around" id="mobile-nav"></nav>
+  <!-- Mobile Bottom Navigation (dock flottant) -->
+  <nav class="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] inset-x-3 rounded-3xl surface z-30 px-2 py-2 flex items-center justify-around" id="mobile-nav"></nav>
 
   <!-- Day Detail Drawer (Agenda) -->
   <div id="day-drawer-backdrop" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-40 hidden" onclick="closeDayDrawer()"></div>
-  <div id="day-drawer" class="fixed top-0 right-0 h-full w-full max-w-md surface border-l border-theme z-50 transform translate-x-full transition-transform duration-250 ease-out flex flex-col">
-    <div class="p-5 border-b border-theme flex items-center justify-between">
+  <div id="day-drawer" class="fixed top-0 right-0 h-full w-full max-w-md surface z-50 transform translate-x-full transition-transform duration-300 ease-out flex flex-col">
+    <div class="p-6 border-b border-theme flex items-center justify-between">
       <div>
-        <div class="text-xs uppercase tracking-wider text-theme-muted font-medium">Historique</div>
-        <h3 id="drawer-date-title" class="text-lg font-semibold text-theme-primary mt-0.5">—</h3>
+        <div class="text-xs text-theme-muted font-medium">Historique</div>
+        <h3 id="drawer-date-title" class="text-2xl font-semibold text-theme-primary mt-1">—</h3>
       </div>
-      <button onclick="closeDayDrawer()" class="p-2 rounded-xl surface-subtle text-theme-secondary hover:text-theme-primary">
+      <button onclick="closeDayDrawer()" class="p-2.5 rounded-full surface-subtle text-theme-secondary hover:text-theme-primary" aria-label="Fermer">
         <i data-lucide="x" class="w-4 h-4"></i>
       </button>
     </div>
@@ -210,25 +271,25 @@
   <div id="lock-modal" class="fixed inset-0 bg-black/60 backdrop-blur-md z-50 hidden items-center justify-center p-4">
     <div class="surface rounded-3xl w-full max-w-sm p-7 space-y-5 fade-in">
       <div class="flex flex-col items-center text-center">
-        <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-500 mb-3">
+        <div class="brand-mark w-14 h-14 rounded-full flex items-center justify-center mb-3">
           <i data-lucide="shield-check" class="w-6 h-6"></i>
         </div>
-        <h2 class="text-lg font-semibold text-theme-primary">RB.OS — Connexion Supabase</h2>
+        <h2 class="text-xl font-semibold text-theme-primary">RB.OS — Connexion Supabase</h2>
         <p id="auth-user-label" class="text-xs text-theme-muted mt-1">Déconnecté</p>
       </div>
 
       <form onsubmit="handleSupabaseLogin(event)" class="space-y-3.5">
         <div>
-          <label class="block text-xs text-theme-secondary mb-1">Email</label>
+          <label for="auth-email" class="block text-xs text-theme-secondary mb-1">Email</label>
           <input type="email" id="auth-email" required autocomplete="email" placeholder="rabii@rb.os"
-            class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-sm text-theme-primary focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+            class="w-full px-3.5 py-3 rounded-xl surface-subtle text-sm text-theme-primary focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
         </div>
         <div>
-          <label class="block text-xs text-theme-secondary mb-1">Mot de passe</label>
+          <label for="auth-password" class="block text-xs text-theme-secondary mb-1">Mot de passe</label>
           <input type="password" id="auth-password" required autocomplete="current-password" placeholder="••••••••"
-            class="w-full px-3.5 py-2.5 rounded-xl surface-subtle text-sm text-theme-primary focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
+            class="w-full px-3.5 py-3 rounded-xl surface-subtle text-sm text-theme-primary focus:outline-none focus:ring-2 focus:ring-emerald-500/40" />
         </div>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-medium text-sm transition">
+        <button type="submit" class="btn-primary w-full py-3 rounded-full font-semibold text-sm hover:brightness-110 transition">
           Se connecter & Synchroniser
         </button>
       </form>
