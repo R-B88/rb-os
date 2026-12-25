@@ -1,7 +1,7 @@
 // =====================================================
 // RB.OS V3 — Dynamic Supabase + Motivation + Snail Chart
 // =====================================================
-const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';m
+const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_2kp8HNiHhqWJ5eMT0PeJtQ_bLkr1Ysu';
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
