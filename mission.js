@@ -8,7 +8,7 @@ const MISSION = {
   path: [
     ['2026-12-28', 105.9], ['2027-01-06', 104.5], ['2027-01-16', 104.5],
     ['2027-02-07', 100.5], ['2027-03-10', 99.2], ['2027-06-05', 91.0], ['2027-06-30', 89.0],
-  ],
+  ],  
   events: [
     { label: 'Semi Valencia — sub 2h00', date: '2027-10-24' },
     { label: '10 km — sub 53 (bonus)', date: '2027-06-05' },
@@ -67,24 +67,38 @@ function weightMA7(ds) {
   return pts.reduce((s, b) => s + b.weight, 0) / pts.length;
 }
 
+// Ajustements ponctuels, date par date (prioritaires sur la semaine type)
+const PLAN_OVERRIDES = {
+  '2026-12-28': [{ type: 'Renfo', label: 'Muscu — haut du corps & tronc', when: 'Soir' }],
+  '2026-12-29': [{ type: 'Course', label: 'EF 30–40 min Z2 (≤ 140 bpm)', when: 'Matin' }],
+  '2026-12-30': [{ type: 'Renfo', label: 'Muscu — bas du corps & hanches (élastique)', when: 'Soir' }],
+  '2026-12-31': [],
+  '2027-01-01': [{ type: 'Mobilité', label: 'Cycling indoor 40–45 min + hanches élastique', when: 'Soir' }],
+  '2027-01-02': [{ type: 'Course', label: 'Sortie longue Z2 50–60 min', when: 'Matin' }],
+  '2027-01-03': [],
+};
+
 function sessionPlan(ds) {
+  if (PLAN_OVERRIDES[ds]) return PLAN_OVERRIDES[ds];
   const phase = missionPhase(ds).id;
   const dow = mDate(ds).getDay();
   if (phase === 'travel') return [{ type: 'Renfo', label: '30 min poids du corps + marche/rando', when: 'Libre' }];
   const ramadan = phase === 'ramadan';
   const quality = ds >= '2027-02-01' && !ramadan;
-  const plans = {
-    1: [{ type: 'Renfo', label: 'Muscu A — bas du corps & hanches', when: ramadan ? 'Après ftour' : 'Soir' }],
-    2: [{ type: 'Course', label: ramadan ? 'EF 30–40 min (Z2)' : 'EF 35–45 min (Z2) + lignes droites', when: ramadan ? 'Avant ftour' : 'Matin' }],
-    3: [],
-    4: [
-      { type: 'Course', label: quality ? 'Séance qualité (seuil/VMA)' : 'EF 35–45 min (Z2)', when: ramadan ? 'Avant ftour' : 'Matin' },
-      { type: 'Renfo', label: 'Muscu B — haut du corps & tronc', when: ramadan ? 'Après ftour' : 'Soir' },
-    ],
-    5: ramadan ? [] : [{ type: 'Mobilité', label: 'Cycling indoor 45 min + hanches élastique', when: 'Soir' }],
-    6: [],
-    0: [{ type: 'Course', label: ramadan ? 'Sortie longue courte (≤ 60 min)' : 'Sortie longue Z2', when: 'Matin' }],
+  // Ajustements ponctuels, date par date (prioritaires sur la semaine type)
+  const PLAN_OVERRIDES = {
+    '2026-12-28': [{ type: 'Renfo', label: 'Muscu — haut du corps & tronc', when: 'Soir' }],
+    '2026-12-29': [{ type: 'Course', label: 'EF 30–40 min Z2 (≤ 140 bpm)', when: 'Matin' }],
+    '2026-12-30': [{ type: 'Renfo', label: 'Muscu — bas du corps & hanches (élastique)', when: 'Soir' }],
+    '2026-12-31': [],
+    '2027-01-01': [{ type: 'Mobilité', label: 'Cycling indoor 40–45 min + hanches élastique', when: 'Soir' }],
+    '2027-01-02': [{ type: 'Course', label: 'Sortie longue Z2 50–60 min', when: 'Matin' }],
+    '2027-01-03': [],
   };
+
+function sessionPlan(ds) {
+  if (PLAN_OVERRIDES[ds]) return PLAN_OVERRIDES[ds];
+  const phase = missionPhase(ds).id;
   return plans[dow];
 }
 
