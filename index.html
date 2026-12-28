@@ -13,24 +13,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script>
-    // Palette "emerald" remappée sur l'accent FORGE (orange énergie) : aucun changement requis dans app.js
     tailwind.config = {
       darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
-          colors: {
-            emerald: {
-              50: '#fff4ed', 100: '#ffe6d5', 200: '#ffc9a9', 300: '#ffa372', 400: '#ff7a3d',
-              500: '#ff5b23', 600: '#e8430f', 700: '#c0330b', 800: '#982b10', 900: '#7a2610',
-            },
-            accent: { DEFAULT: '#ff5b23', hover: '#e8430f' },
-          },
-          borderRadius: { xl: '0.9rem', '2xl': '1.25rem', '3xl': '1.75rem' },
+      theme: { extend: {
+        fontFamily: { sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'] },
+        colors: {
+          emerald: { 50: '#fff4ed', 100: '#ffe6d5', 200: '#ffc9a9', 300: '#ffa372', 400: '#ff7a3d', 500: '#ff5b23', 600: '#e8430f', 700: '#c0330b', 800: '#982b10', 900: '#7a2610' },
+          accent: { DEFAULT: '#ff5b23', hover: '#e8430f' },
         },
-      },
+        borderRadius: { xl: '0.9rem', '2xl': '1.25rem', '3xl': '1.75rem' },
+      } },
     };
-    // Citations du jour (fond d'écran + bandeau Mission)
     window.FORGE_QUOTES = [
       'La discipline construit ce que la motivation commence.',
       'Chaque kilo perdu est une foulée gagnée.',
@@ -48,128 +41,51 @@
   </script>
   <style>
     :root {
-      --bg-app: #f4f4f7;
-      --bg-surface: rgba(255, 255, 255, 0.86);
-      --bg-subtle: #eeeef3;
-      --border: rgba(17, 19, 28, 0.08);
-      --text-primary: #11131c;
-      --text-secondary: #4b5060;
-      --text-muted: #8a8f9c;
-      --glass: rgba(255, 255, 255, 0.7);
-      --glow-1: rgba(255, 91, 35, 0.20);
-      --glow-2: rgba(139, 92, 246, 0.16);
-      --quote: rgba(17, 19, 28, 0.06);
-      --card-shadow: 0 1px 2px rgba(17, 19, 28, 0.04), 0 16px 40px -22px rgba(17, 19, 28, 0.22);
+      --bg-app: #f4f4f7; --bg-surface: rgba(255,255,255,0.86); --bg-subtle: #eeeef3; --border: rgba(17,19,28,0.08);
+      --text-primary: #11131c; --text-secondary: #4b5060; --text-muted: #8a8f9c; --glass: rgba(255,255,255,0.7);
+      --glow-1: rgba(255,91,35,0.20); --glow-2: rgba(139,92,246,0.16); --quote: rgba(17,19,28,0.06);
+      --card-shadow: 0 1px 2px rgba(17,19,28,0.04), 0 16px 40px -22px rgba(17,19,28,0.22);
     }
     html.dark {
-      --bg-app: #0b0d12;
-      --bg-surface: rgba(20, 23, 31, 0.82);
-      --bg-subtle: #1b1f2a;
-      --border: rgba(255, 255, 255, 0.07);
-      --text-primary: #f3f4f8;
-      --text-secondary: #a7acba;
-      --text-muted: #6d7384;
-      --glass: rgba(15, 17, 24, 0.72);
-      --glow-1: rgba(255, 91, 35, 0.22);
-      --glow-2: rgba(139, 92, 246, 0.20);
-      --quote: rgba(255, 255, 255, 0.045);
-      --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 20px 44px -22px rgba(0, 0, 0, 0.8);
+      --bg-app: #0b0d12; --bg-surface: rgba(20,23,31,0.82); --bg-subtle: #1b1f2a; --border: rgba(255,255,255,0.07);
+      --text-primary: #f3f4f8; --text-secondary: #a7acba; --text-muted: #6d7384; --glass: rgba(15,17,24,0.72);
+      --glow-1: rgba(255,91,35,0.22); --glow-2: rgba(139,92,246,0.20); --quote: rgba(255,255,255,0.045);
+      --card-shadow: inset 0 1px 0 rgba(255,255,255,0.04), 0 20px 44px -22px rgba(0,0,0,0.8);
     }
     * { box-sizing: border-box; }
     html, body { overflow-x: hidden; }
-    body {
-      background-color: var(--bg-app);
-      color: var(--text-primary);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      font-variant-numeric: tabular-nums;
-      -webkit-font-smoothing: antialiased;
-      transition: background-color 0.3s ease, color 0.3s ease;
-    }
-    /* Fond : halos + citation géante */
-    #bg-glow {
-      position: fixed; inset: 0; z-index: -2; pointer-events: none;
-      background:
-        radial-gradient(55% 40% at 85% -5%, var(--glow-1), transparent 70%),
-        radial-gradient(45% 35% at 0% 100%, var(--glow-2), transparent 70%);
-    }
-    #quote-bg {
-      position: fixed; z-index: -1; pointer-events: none; user-select: none;
-      left: 0; right: 0; bottom: 6vh;
-      padding: 0 5vw;
-      font-family: 'Sora', sans-serif; font-weight: 800;
-      font-size: clamp(2.2rem, 7.5vw, 6.5rem); line-height: 1.02; letter-spacing: -0.04em;
-      color: var(--quote); text-transform: uppercase; text-align: right;
-    }
+    body { background-color: var(--bg-app); color: var(--text-primary); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; transition: background-color .3s, color .3s; }
+    #bg-glow { position: fixed; inset: 0; z-index: -2; pointer-events: none; background: radial-gradient(55% 40% at 85% -5%, var(--glow-1), transparent 70%), radial-gradient(45% 35% at 0% 100%, var(--glow-2), transparent 70%); }
+    #quote-bg { position: fixed; z-index: -1; pointer-events: none; user-select: none; left: 0; right: 0; bottom: 6vh; padding: 0 5vw; font-family: 'Sora', sans-serif; font-weight: 800; font-size: clamp(2.2rem, 7.5vw, 6.5rem); line-height: 1.02; letter-spacing: -0.04em; color: var(--quote); text-transform: uppercase; text-align: right; }
     @media (min-width: 768px) { #quote-bg { padding-left: 19rem; } }
     h1, h2, h3, .font-display { font-family: 'Sora', 'Inter', sans-serif; letter-spacing: -0.025em; }
-    .surface {
-      background-color: var(--bg-surface);
-      border: 1px solid var(--border);
-      box-shadow: var(--card-shadow);
-      -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-    }
+    .surface { background-color: var(--bg-surface); border: 1px solid var(--border); box-shadow: var(--card-shadow); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
     .surface-subtle { background-color: var(--bg-subtle); border: 1px solid var(--border); }
     .border-theme { border-color: var(--border); }
-    .text-theme-primary { color: var(--text-primary); }
-    .text-theme-secondary { color: var(--text-secondary); }
-    .text-theme-muted { color: var(--text-muted); }
-    aside.surface, header.surface, #mobile-nav.surface {
-      background-color: var(--glass);
-      -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%);
-    }
-    .brand-mark {
-      background: linear-gradient(135deg, #ff5b23, #ff2e7e 55%, #8b5cf6);
-      color: #fff; font-family: 'Sora', sans-serif; font-weight: 800;
-      box-shadow: 0 10px 24px -10px rgba(255, 91, 35, 0.8);
-    }
-    .text-gradient {
-      background: linear-gradient(100deg, #ff5b23, #ff2e7e, #8b5cf6);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-    }
-    .hero {
-      position: relative; overflow: hidden;
-      background: linear-gradient(125deg, #ff5b23 0%, #ff2e7e 48%, #6d4aff 100%);
-      box-shadow: 0 24px 50px -24px rgba(255, 46, 126, 0.65);
-    }
-    .hero::after {
-      content: ''; position: absolute; right: -80px; top: -80px; width: 280px; height: 280px; border-radius: 50%;
-      background: repeating-radial-gradient(circle, transparent 0 22px, rgba(255,255,255,0.12) 22px 23px);
-      pointer-events: none;
-    }
-    .nav-btn {
-      color: var(--text-secondary); border-radius: 999px;
-      transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
-    }
+    .text-theme-primary { color: var(--text-primary); } .text-theme-secondary { color: var(--text-secondary); } .text-theme-muted { color: var(--text-muted); }
+    aside.surface, header.surface, #mobile-nav.surface { background-color: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
+    .brand-mark { background: linear-gradient(135deg, #ff5b23, #ff2e7e 55%, #8b5cf6); color: #fff; font-family: 'Sora', sans-serif; font-weight: 800; box-shadow: 0 10px 24px -10px rgba(255,91,35,0.8); }
+    .text-gradient { background: linear-gradient(100deg, #ff5b23, #ff2e7e, #8b5cf6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero { position: relative; overflow: hidden; background: linear-gradient(125deg, #ff5b23 0%, #ff2e7e 48%, #6d4aff 100%); box-shadow: 0 24px 50px -24px rgba(255,46,126,0.65); }
+    .hero::after { content: ''; position: absolute; right: -80px; top: -80px; width: 280px; height: 280px; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 22px, rgba(255,255,255,0.12) 22px 23px); pointer-events: none; }
+    .nav-btn { color: var(--text-secondary); border-radius: 999px; transition: background-color .2s, color .2s, transform .15s; }
     .nav-btn:hover { background-color: var(--bg-subtle); color: var(--text-primary); }
     .nav-btn:active { transform: scale(0.97); }
-    .nav-btn.active {
-      background: linear-gradient(100deg, rgba(255, 91, 35, 0.18), rgba(139, 92, 246, 0.12));
-      color: var(--text-primary); font-weight: 600;
-      box-shadow: inset 0 0 0 1px rgba(255, 91, 35, 0.35);
-    }
-    .metric-card { cursor: pointer; transition: transform 0.25s cubic-bezier(.2,.8,.2,1), border-color 0.25s, box-shadow 0.25s; }
-    .metric-card:hover { transform: translateY(-3px); border-color: rgba(255, 91, 35, 0.5); }
-    .metric-card.active {
-      border-color: #ff5b23;
-      background-image: linear-gradient(160deg, rgba(255, 91, 35, 0.14), transparent 65%);
-      box-shadow: 0 0 0 1px #ff5b23, 0 22px 44px -22px rgba(255, 91, 35, 0.6);
-    }
-    .btn-primary {
-      background: linear-gradient(100deg, #ff5b23, #ff2e7e);
-      color: #fff;
-      box-shadow: 0 12px 24px -12px rgba(255, 46, 126, 0.8);
-    }
-    input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(255, 91, 35, 0.6); box-shadow: 0 0 0 3px rgba(255, 91, 35, 0.18); }
+    .nav-btn.active { background: linear-gradient(100deg, rgba(255,91,35,0.18), rgba(139,92,246,0.12)); color: var(--text-primary); font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255,91,35,0.35); }
+    .metric-card { cursor: pointer; transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s, box-shadow .25s; }
+    .metric-card:hover { transform: translateY(-3px); border-color: rgba(255,91,35,0.5); }
+    .metric-card.active { border-color: #ff5b23; background-image: linear-gradient(160deg, rgba(255,91,35,0.14), transparent 65%); box-shadow: 0 0 0 1px #ff5b23, 0 22px 44px -22px rgba(255,91,35,0.6); }
+    .btn-primary { background: linear-gradient(100deg, #ff5b23, #ff2e7e); color: #fff; box-shadow: 0 12px 24px -12px rgba(255,46,126,0.8); }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(255,91,35,0.6); box-shadow: 0 0 0 3px rgba(255,91,35,0.18); }
     button:focus-visible, a:focus-visible { outline: 2px solid #ff5b23; outline-offset: 3px; }
-    input, select, textarea { font-size: 16px; } /* évite le zoom auto iOS */
+    input, select, textarea { font-size: 16px; }
     @media (min-width: 640px) { input, select, textarea { font-size: 0.875rem; } }
     #day-drawer { border-radius: 1.75rem 0 0 1.75rem; }
     @media (max-width: 480px) { #day-drawer { border-radius: 0; } }
     #day-drawer.translate-x-full { box-shadow: none; }
-    ::selection { background: rgba(255, 91, 35, 0.3); }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.25); border-radius: 999px; }
-    .fade-in { animation: fadeIn 0.35s cubic-bezier(.2,.8,.2,1); }
+    ::selection { background: rgba(255,91,35,0.3); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; } ::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.25); border-radius: 999px; }
+    .fade-in { animation: fadeIn .35s cubic-bezier(.2,.8,.2,1); }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
     .font-arabic { font-family: 'Amiri', 'Traditional Arabic', serif; line-height: 2; letter-spacing: 0; }
     canvas { max-width: 100%; }
@@ -179,42 +95,34 @@
 <body class="min-h-screen flex flex-col md:flex-row">
   <div id="bg-glow" aria-hidden="true"></div>
   <div id="quote-bg" aria-hidden="true"></div>
-
   <div id="toast-container" class="fixed top-[calc(1rem+env(safe-area-inset-top))] right-4 left-4 sm:left-auto z-[60] flex flex-col items-end gap-2 pointer-events-none"></div>
 
-  <!-- Sidebar desktop -->
   <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:top-3 md:bottom-3 md:left-3 rounded-3xl surface z-30">
-    <div class="p-6 flex items-center gap-3">
+    <button type="button" onclick="navigate('home')" class="p-6 flex items-center gap-3 text-left" aria-label="Accueil">
       <div class="brand-mark w-11 h-11 rounded-2xl flex items-center justify-center text-lg">F</div>
-      <div>
-        <div class="font-display font-bold text-lg tracking-tight text-theme-primary leading-none">FORGE</div>
-        <div class="text-[11px] text-theme-muted mt-1.5 uppercase tracking-[0.14em]">Hybrid Athlete OS</div>
-      </div>
-    </div>
+      <div><div class="font-display font-bold text-lg tracking-tight text-theme-primary leading-none">FORGE</div><div class="text-[11px] text-theme-muted mt-1.5 uppercase tracking-[0.14em]">Hybrid Athlete OS</div></div>
+    </button>
     <nav class="flex-1 px-3 space-y-1 overflow-y-auto" id="desktop-nav"></nav>
     <div class="p-4 space-y-2.5">
-      <div class="surface-subtle rounded-xl p-1 flex items-center justify-between text-xs" id="theme-switcher-desktop">
-        <button type="button" data-theme-choice="system" class="flex-1 py-1.5 rounded-lg flex items-center justify-center transition" title="Système" aria-label="Thème système"><i data-lucide="monitor" class="w-3.5 h-3.5"></i></button>
-        <button type="button" data-theme-choice="light" class="flex-1 py-1.5 rounded-lg flex items-center justify-center transition" title="Clair" aria-label="Thème clair"><i data-lucide="sun" class="w-3.5 h-3.5"></i></button>
-        <button type="button" data-theme-choice="dark" class="flex-1 py-1.5 rounded-lg flex items-center justify-center transition" title="Sombre" aria-label="Thème sombre"><i data-lucide="moon" class="w-3.5 h-3.5"></i></button>
+      <div class="surface-subtle rounded-xl p-1 flex items-center justify-between text-xs">
+        <button type="button" data-theme-choice="system" class="flex-1 py-1.5 rounded-lg flex items-center justify-center" aria-label="Thème système"><i data-lucide="monitor" class="w-3.5 h-3.5"></i></button>
+        <button type="button" data-theme-choice="light" class="flex-1 py-1.5 rounded-lg flex items-center justify-center" aria-label="Thème clair"><i data-lucide="sun" class="w-3.5 h-3.5"></i></button>
+        <button type="button" data-theme-choice="dark" class="flex-1 py-1.5 rounded-lg flex items-center justify-center" aria-label="Thème sombre"><i data-lucide="moon" class="w-3.5 h-3.5"></i></button>
       </div>
-      <button type="button" onclick="openLockModal()" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-theme-secondary hover:text-theme-primary surface-subtle transition">
+      <button type="button" onclick="openLockModal()" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs text-theme-secondary hover:text-theme-primary surface-subtle">
         <span class="flex items-center gap-2"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Session</span>
         <span id="auth-pill" class="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 font-medium">Cloud</span>
       </button>
     </div>
   </aside>
 
-  <!-- Header mobile -->
   <header class="md:hidden sticky top-0 z-30 surface border-b border-theme px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 flex items-center justify-between">
-    <div class="flex items-center gap-2.5">
+    <button type="button" onclick="navigate('home')" class="flex items-center gap-2.5 text-left" aria-label="Accueil">
       <div class="brand-mark w-9 h-9 rounded-xl flex items-center justify-center text-sm">F</div>
-      <div class="leading-none">
-        <div class="font-display font-bold text-base text-theme-primary">FORGE</div>
-        <div class="text-[9px] text-theme-muted uppercase tracking-[0.14em] mt-0.5">Hybrid Athlete OS</div>
-      </div>
-    </div>
+      <div class="leading-none"><div class="font-display font-bold text-base text-theme-primary">FORGE</div><div class="text-[9px] text-theme-muted uppercase tracking-[0.14em] mt-0.5">Hybrid Athlete OS</div></div>
+    </button>
     <div class="flex items-center gap-2">
+      <button type="button" onclick="navigate('settings')" class="p-2.5 rounded-full surface-subtle text-theme-secondary" aria-label="Paramètres"><i data-lucide="settings" class="w-4 h-4"></i></button>
       <button type="button" id="mobile-theme-cycle" class="p-2.5 rounded-full surface-subtle text-theme-secondary" aria-label="Changer de thème"><i data-lucide="sun-moon" class="w-4 h-4"></i></button>
       <button type="button" onclick="openLockModal()" class="p-2.5 rounded-full surface-subtle text-theme-secondary" aria-label="Session"><i data-lucide="lock" class="w-4 h-4"></i></button>
     </div>
@@ -224,23 +132,17 @@
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-10" id="app-content"></div>
   </main>
 
-  <!-- Dock mobile -->
   <nav class="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] inset-x-3 rounded-3xl surface z-30 px-1 py-2 flex items-center justify-around" id="mobile-nav"></nav>
 
-  <!-- Drawer Agenda -->
   <div id="day-drawer-backdrop" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 hidden" onclick="closeDayDrawer()"></div>
   <div id="day-drawer" class="fixed top-0 right-0 h-full w-full max-w-md surface z-50 transform translate-x-full transition-transform duration-300 ease-out flex flex-col">
     <div class="p-6 pt-[calc(1.5rem+env(safe-area-inset-top))] border-b border-theme flex items-center justify-between">
-      <div>
-        <div class="text-xs text-theme-muted font-medium">Historique</div>
-        <h3 id="drawer-date-title" class="text-2xl font-semibold text-theme-primary mt-1">—</h3>
-      </div>
-      <button type="button" onclick="closeDayDrawer()" class="p-2.5 rounded-full surface-subtle text-theme-secondary hover:text-theme-primary" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      <div><div class="text-xs text-theme-muted font-medium">Historique</div><h3 id="drawer-date-title" class="text-2xl font-semibold text-theme-primary mt-1 capitalize">—</h3></div>
+      <button type="button" onclick="closeDayDrawer()" class="p-2.5 rounded-full surface-subtle text-theme-secondary" aria-label="Fermer"><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
     <div id="drawer-content" class="flex-1 overflow-y-auto p-5 space-y-5"></div>
   </div>
 
-  <!-- Connexion Supabase -->
   <div id="lock-modal" class="fixed inset-0 bg-black/60 backdrop-blur-md z-50 hidden items-center justify-center p-4">
     <div class="surface rounded-3xl w-full max-w-sm p-7 space-y-5 fade-in">
       <div class="flex flex-col items-center text-center">
@@ -249,15 +151,9 @@
         <p id="auth-user-label" class="text-xs text-theme-muted mt-1">Déconnecté</p>
       </div>
       <form onsubmit="handleSupabaseLogin(event)" class="space-y-3.5">
-        <div>
-          <label for="auth-email" class="block text-xs text-theme-secondary mb-1">Email</label>
-          <input type="email" id="auth-email" required autocomplete="email" class="w-full px-3.5 py-3 rounded-xl surface-subtle text-theme-primary" />
-        </div>
-        <div>
-          <label for="auth-password" class="block text-xs text-theme-secondary mb-1">Mot de passe</label>
-          <input type="password" id="auth-password" required autocomplete="current-password" class="w-full px-3.5 py-3 rounded-xl surface-subtle text-theme-primary" />
-        </div>
-        <button type="submit" class="btn-primary w-full py-3 rounded-full font-semibold text-sm hover:brightness-110 transition">Se connecter & synchroniser</button>
+        <div><label for="auth-email" class="block text-xs text-theme-secondary mb-1">Email</label><input type="email" id="auth-email" required autocomplete="email" class="w-full px-3.5 py-3 rounded-xl surface-subtle text-theme-primary" /></div>
+        <div><label for="auth-password" class="block text-xs text-theme-secondary mb-1">Mot de passe</label><input type="password" id="auth-password" required autocomplete="current-password" class="w-full px-3.5 py-3 rounded-xl surface-subtle text-theme-primary" /></div>
+        <button type="submit" class="btn-primary w-full py-3 rounded-full font-semibold text-sm">Se connecter & synchroniser</button>
       </form>
       <div id="auth-modal-status" class="text-xs text-center text-theme-secondary min-h-[1rem]"></div>
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-theme">
@@ -268,12 +164,9 @@
   </div>
 
   <script>
-    (function () {
-      const q = window.FORGE_QUOTES;
-      document.getElementById('quote-bg').textContent = q[Math.floor(Date.now() / 86400000) % q.length];
-    })();
+    (function () { const q = window.FORGE_QUOTES; document.getElementById('quote-bg').textContent = q[Math.floor(Date.now() / 86400000) % q.length]; })();
   </script>
-  <script src="./app.js"></script>
-  <script src="./mission.js"></script>
+  <script src="./app.js?v=4"></script>
+  <script src="./mission.js?v=4"></script>
 </body>
 </html>
