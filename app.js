@@ -137,11 +137,12 @@ async function loadDailyHadithLoop(force = false) {
 }
 async function syncFromSupabase() {
   if (!currentUser) { dailyLogs = {}; workouts = []; specialPeriods = []; bodyComp = []; weightGoals = []; dailyHadiths = []; refresh(); return; }
-  const [mRes, lRes, pRes, gRes] = await Promise.all([
+  const [mRes, lRes, pRes, gRes, wRes] = await Promise.all([
     sb.from('body_metrics').select('measured_on, weight_kg, bmi, body_fat_pct, visceral_fat, bmr_kcal, water_pct, protein_pct, muscle_kg').order('measured_on', { ascending: true }),
     sb.from('daily_logs').select('log_date, calories_kcal, sport_type, energy, notes').order('log_date', { ascending: false }),
     sb.from('special_periods').select('id, title, start_date, end_date, category, notes').order('start_date', { ascending: false }),
     sb.from('weight_goals').select('label, target_kg, is_final').order('target_kg', { ascending: false }),
+    sb.from('workout_sessions').select('id, session_date, sport_type, feeling, comment, duration_min, distance_km, created_at').order('session_date', { ascending: false }).order('created_at', { ascending: false }),
   ]);
   if (!mRes.error) {
     bodyComp = (mRes.data || []).map((r) => ({
@@ -151,26 +152,25 @@ async function syncFromSupabase() {
     }));
   }
   if (!lRes.error) {
-    const map = {}; const ws = [];
+    const map = {};
     (lRes.data || []).forEach((row) => {
       const m = parseNotesMeta(row.notes);
       map[row.log_date] = {
         kcal: Number(row.calories_kcal ?? 0), protein: Number(m.protein ?? 0), carbs: Number(m.carbs ?? 0), fat: Number(m.fat ?? 0),
         water: Number(m.water ?? 0), prayers: Number(m.prayers ?? 0) === 5 ? 5 : 0, reading: Number(m.reading ?? 0),
         adhkar: Boolean(m.adhkar), gratitude: m.gratitude || '', targetsSnapshot: m.targetsSnapshot || { ...targets },
-        workoutComment: m.workoutComment || '', workoutDuration: Number(m.workoutDuration || 0), workoutKm: Number(m.workoutKm || 0),
       };
-      if (row.sport_type && row.sport_type !== 'none') {
-        ws.push({
-          id: row.log_date, date: row.log_date,
-          type: row.sport_type === 'run' ? 'Course' : row.sport_type === 'strength' ? 'Renfo' : 'Mobilité',
-          feeling: Number(row.energy ?? 3), comment: m.workoutComment || '',
-          duration: Number(m.workoutDuration || 0), km: Number(m.workoutKm || 0),
-        });
-      }
     });
-    dailyLogs = map; workouts = ws;
+    dailyLogs = map;
   }
+  if (!wRes.error) {
+    workouts = (wRes.data || []).map((r) => ({
+      id: r.id, date: r.session_date,
+      type: r.sport_type === 'run' ? 'Course' : r.sport_type === 'strength' ? 'Renfo' : 'Mobilité',
+      feeling: Number(r.feeling ?? 3), comment: r.comment || '',
+      duration: Number(r.duration_min || 0), km: Number(r.distance_km || 0),
+    }));
+  } else showToast(`workout_sessions : ${wRes.error.message}`);
   if (!pRes.error) specialPeriods = pRes.data || [];
   if (!gRes.error) weightGoals = (gRes.data || []).map((g) => ({ label: g.label, targetKg: Number(g.target_kg), isFinal: Boolean(g.is_final) }));
   await loadDailyHadithLoop(false);
@@ -369,7 +369,7 @@ function openDayDrawer(ds) {
   if (f.sport.length) {
     empty = false;
     html += drawerBlock('Sport', 'text-violet-500', f.sport.map((w) => `<div class="py-2">
-      <div class="flex justify-between"><span class="font-semibold text-theme-primary">${w.type}</span><span class="text-xs text-theme-muted">Ressenti ${w.feeling}/5</span></div>
+      <div class="flex justify-between"><span class="font-semibold text-theme-primary">${w.type}</span><span class="flex items-center gap-2 text-xs text-theme-muted">Ressenti ${w.feeling}/5<button type="button" onclick="deleteWorkout('${w.id}', event)" class="p-1 rounded-md hover:text-rose-400" aria-label="Supprimer la séance"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></span></div>
       <div class="text-xs text-theme-secondary mt-0.5">${[w.duration ? fmtMin(w.duration) : '', w.km ? w.km + ' km' : '', w.type === 'Course' && w.duration && w.km ? paceStr(w.duration, w.km) + '/km' : ''].filter(Boolean).join(' · ') || '—'}</div>
       ${w.comment ? `<div class="text-xs italic text-theme-secondary mt-1">${w.comment}</div>` : ''}</div>`).join(''));
   }
@@ -441,18 +441,14 @@ async function saveDailyForm(e) {
   e.preventDefault(); if (!currentUser) return;
   const ds = selectedDailyDate || todayISO(); const prev = dailyLogs[ds] || {};
   const n = (id, f = parseInt) => f(document.getElementById(id).value, 10) || 0;
-  const w = workouts.find((x) => x.date === ds);
   const meta = {
     protein: n('d-protein'), carbs: n('d-carbs'), fat: n('d-fat'), water: n('d-water', parseFloat),
     prayers: n('d-prayers') === 5 ? 5 : 0, reading: n('d-reading'), adhkar: document.getElementById('d-adhkar').checked,
     gratitude: document.getElementById('d-gratitude').value.trim(), targetsSnapshot: prev.targetsSnapshot || { ...targets },
-    // conserve la séance déjà loggée ce jour-là
-    workoutComment: prev.workoutComment || '', workoutDuration: prev.workoutDuration || 0, workoutKm: prev.workoutKm || 0,
   };
   const { error } = await sb.from('daily_logs').upsert({
     user_id: currentUser.id, log_date: ds, calories_kcal: n('d-kcal'),
-    sport_type: w?.type === 'Course' ? 'run' : w?.type === 'Renfo' ? 'strength' : w ? 'other' : 'none',
-    energy: w?.feeling || 4, notes: JSON.stringify(meta),
+    notes: JSON.stringify(meta),
   }, { onConflict: 'user_id,log_date' });
   if (error) { showToast(`Erreur : ${error.message}`); return; }
   showToast(`Journée du ${formatShortDateFR(ds)} enregistrée`);
@@ -515,7 +511,7 @@ function renderSport(container) {
         <div><label for="w-feeling" class="text-xs text-theme-secondary">Ressenti <span id="w-feel-val" class="text-emerald-500 font-semibold">4/5</span></label><input type="range" min="1" max="5" value="4" id="w-feeling" oninput="document.getElementById('w-feel-val').textContent=this.value+'/5'" class="w-full accent-emerald-500 mt-2"/></div>
         <div><label for="w-comment" class="text-xs text-theme-secondary">Commentaire</label><textarea id="w-comment" rows="2" class="${inp}"></textarea></div>
         <button type="submit" class="w-full py-3 rounded-full btn-primary text-sm font-semibold">Valider la séance</button>
-        <p class="text-[11px] text-theme-muted">Une séance par jour pour l'instant : une nouvelle saisie remplace celle du même jour.</p>
+        <p class="text-[11px] text-theme-muted">Plusieurs séances par jour possibles (ex. course le matin + muscu le soir).</p>
       </form>
       <div class="lg:col-span-7 space-y-5 sm:space-y-6">
         <div class="surface rounded-3xl p-5 sm:p-6">
@@ -536,19 +532,21 @@ async function addWorkout(e) {
   const feeling = parseInt(document.getElementById('w-feeling').value, 10);
   const duration = Math.min(600, Math.max(0, parseInt(document.getElementById('w-duration').value, 10) || 0));
   const km = Math.min(100, Math.max(0, parseFloat(document.getElementById('w-km').value) || 0));
-  const prev = dailyLogs[date] || {};
-  const { error } = await sb.from('daily_logs').upsert({
-    user_id: currentUser.id, log_date: date, calories_kcal: prev.kcal || null,
-    sport_type: type === 'Course' ? 'run' : type === 'Renfo' ? 'strength' : 'other', energy: feeling,
-    notes: JSON.stringify({
-      protein: prev.protein || 0, carbs: prev.carbs || 0, fat: prev.fat || 0, water: prev.water || 0,
-      prayers: prev.prayers || 0, reading: prev.reading || 0, adhkar: prev.adhkar || false, gratitude: prev.gratitude || '',
-      targetsSnapshot: prev.targetsSnapshot || { ...targets },
-      workoutComment: document.getElementById('w-comment').value.trim(), workoutDuration: duration, workoutKm: km,
-    }),
-  }, { onConflict: 'user_id,log_date' });
+  const { error } = await sb.from('workout_sessions').insert({
+    user_id: currentUser.id, session_date: date,
+    sport_type: type === 'Course' ? 'run' : type === 'Renfo' ? 'strength' : 'other',
+    feeling, comment: document.getElementById('w-comment').value.trim() || null,
+    duration_min: duration || null, distance_km: km || null,
+  });
   if (error) { showToast(`Erreur : ${error.message}`); return; }
   showToast('Séance enregistrée'); await syncFromSupabase();
+}
+async function deleteWorkout(id, ev) {
+  if (ev) ev.stopPropagation();
+  if (!currentUser || !confirm('Supprimer cette séance ?')) return;
+  const { error } = await sb.from('workout_sessions').delete().eq('id', id);
+  if (error) { showToast(`Erreur : ${error.message}`); return; }
+  closeDayDrawer(); showToast('Séance supprimée'); await syncFromSupabase();
 }
 
 // ---------- POIDS & COMPOSITION ----------
@@ -679,3 +677,4 @@ window.addEventListener('DOMContentLoaded', async () => {
   const { data: { session } } = await sb.auth.getSession();
   currentUser = session?.user || null; renderNav(); await syncFromSupabase();
 });
+
