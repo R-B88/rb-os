@@ -1,6 +1,6 @@
 // =====================================================
 // FORGE — Module MISSION 2027 (Hybrid Athlete)
-// À charger APRÈS app.js : <script src="./mission.js"></script>
+// À charger APRES app.js : <script src="./mission.js"></script>
 // =====================================================
 const MISSION = {
   start: '2026-12-28',
