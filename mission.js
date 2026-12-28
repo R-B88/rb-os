@@ -79,6 +79,7 @@ const PLAN_OVERRIDES = {
 };
 
 function sessionPlan(ds) {
+  if (PLAN_OVERRIDES[ds]) return PLAN_OVERRIDES[ds];
   const phase = missionPhase(ds).id;
   const dow = mDate(ds).getDay();
   if (phase === 'travel') return [{ type: 'Renfo', label: '30 min poids du corps + marche/rando', when: 'Libre' }];
