@@ -514,8 +514,8 @@ function renderDaily(container) {
           ${fld('c-pain-d', 'Gêne ITB (0–10)', ci.itb_pain, '1', '', 'max="10"')}
           <div class="col-span-2"><label for="c-notes-d" class="block text-xs text-theme-secondary mb-1.5">Note récup (énergie, contexte…)</label><input type="text" id="c-notes-d" value="${esc(ci.notes)}" class="${inp}"/></div>
         </div>`)}
-      ${dailyBlock('utensils', 'text-emerald-500', 'Nutrition & eau', `<span class="text-[11px] text-theme-muted">Cible ${kcalTarget(ds)} kcal · ${snap.protein} g prot.</span>`,
-        `<div class="grid grid-cols-2 gap-3">${fld('d-kcal', 'Calories (kcal)', raw.kcal, '1', 'col-span-2')}${fld('d-protein', 'Protéines (g)', raw.protein)}${fld('d-carbs', 'Glucides (g)', raw.carbs)}${fld('d-fat', 'Lipides (g)', raw.fat)}${fld('d-water', 'Eau (L)', raw.water, '0.1')}</div>`)}
+      ${dailyBlock('utensils', 'text-emerald-500', 'Nutrition & eau', `<span class="text-[11px] text-theme-muted">Cible ${kcalTarget(ds)} kcal</span>`,
+        `<div class="grid grid-cols-2 gap-3">${fld('d-kcal', 'Calories (kcal)', raw.kcal, '1', 'col-span-2')}<p class="col-span-2 text-xs text-theme-secondary">Protéines : cible ${snap.protein} g · validé dès 160 g</p>${fld('d-protein', 'Protéines (g)', raw.protein)}${fld('d-carbs', 'Glucides (g)', raw.carbs)}${fld('d-fat', 'Lipides (g)', raw.fat)}${fld('d-water', 'Eau (L)', raw.water, '0.1')}</div>`)}
       ${dailyBlock('activity', 'text-violet-500', 'Sport', `<span class="text-[11px] text-theme-muted">${daySessions.length} séance(s)</span>`,
         `<div class="space-y-2"><div class="text-[11px] uppercase tracking-wider text-theme-muted font-medium">Plan du jour</div>${planHtml}</div>
         ${sessionsHtml ? `<div class="space-y-2">${sessionsHtml}</div>` : ''}
