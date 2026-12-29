@@ -77,7 +77,8 @@
     .metric-card.active { border-color: #ff5b23; background-image: linear-gradient(160deg, rgba(255,91,35,0.14), transparent 65%); box-shadow: 0 0 0 1px #ff5b23, 0 22px 44px -22px rgba(255,91,35,0.6); }
     .btn-primary { background: linear-gradient(100deg, #ff5b23, #ff2e7e); color: #fff; box-shadow: 0 12px 24px -12px rgba(255,46,126,0.8); }
     input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(255,91,35,0.6); box-shadow: 0 0 0 3px rgba(255,91,35,0.18); }
-    button:focus-visible, a:focus-visible { outline: 2px solid #ff5b23; outline-offset: 3px; }
+    button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #ff5b23; outline-offset: 3px; }
+    summary::-webkit-details-marker { display: none; }
     input, select, textarea { font-size: 16px; }
     @media (min-width: 640px) { input, select, textarea { font-size: 0.875rem; } }
     #day-drawer { border-radius: 1.75rem 0 0 1.75rem; }
@@ -98,7 +99,7 @@
   <div id="toast-container" class="fixed top-[calc(1rem+env(safe-area-inset-top))] right-4 left-4 sm:left-auto z-[60] flex flex-col items-end gap-2 pointer-events-none"></div>
 
   <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:top-3 md:bottom-3 md:left-3 rounded-3xl surface z-30">
-    <button type="button" onclick="navigate('home')" class="p-6 flex items-center gap-3 text-left" aria-label="Accueil">
+    <button type="button" onclick="navigate('mission')" class="p-6 flex items-center gap-3 text-left" aria-label="Mission">
       <div class="brand-mark w-11 h-11 rounded-2xl flex items-center justify-center text-lg">F</div>
       <div><div class="font-display font-bold text-lg tracking-tight text-theme-primary leading-none">FORGE</div><div class="text-[11px] text-theme-muted mt-1.5 uppercase tracking-[0.14em]">Hybrid Athlete OS</div></div>
     </button>
@@ -117,7 +118,7 @@
   </aside>
 
   <header class="md:hidden sticky top-0 z-30 surface border-b border-theme px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 flex items-center justify-between">
-    <button type="button" onclick="navigate('home')" class="flex items-center gap-2.5 text-left" aria-label="Accueil">
+    <button type="button" onclick="navigate('mission')" class="flex items-center gap-2.5 text-left" aria-label="Mission">
       <div class="brand-mark w-9 h-9 rounded-xl flex items-center justify-center text-sm">F</div>
       <div class="leading-none"><div class="font-display font-bold text-base text-theme-primary">FORGE</div><div class="text-[9px] text-theme-muted uppercase tracking-[0.14em] mt-0.5">Hybrid Athlete OS</div></div>
     </button>
@@ -132,7 +133,7 @@
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-10" id="app-content"></div>
   </main>
 
-  <nav class="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] inset-x-3 rounded-3xl surface z-30 px-1 py-2 flex items-center justify-around" id="mobile-nav"></nav>
+  <nav class="md:hidden fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] inset-x-2 rounded-3xl surface z-30 px-1 py-2 flex items-center justify-around" id="mobile-nav"></nav>
 
   <div id="day-drawer-backdrop" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 hidden" onclick="closeDayDrawer()"></div>
   <div id="day-drawer" class="fixed top-0 right-0 h-full w-full max-w-md surface z-50 transform translate-x-full transition-transform duration-300 ease-out flex flex-col">
@@ -166,8 +167,7 @@
   <script>
     (function () { const q = window.FORGE_QUOTES; document.getElementById('quote-bg').textContent = q[Math.floor(Date.now() / 86400000) % q.length]; })();
   </script>
-  <script src="./app.js?v=5"></script>
-  <script src="./mission.js?v=5"></script>
+  <script src="./app.js?v=7"></script>
+  <script src="./mission.js?v=7"></script>
 </body>
 </html>
-
