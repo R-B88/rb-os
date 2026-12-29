@@ -764,7 +764,7 @@ function renderBody(container) {
         <div class="flex gap-4 text-xs text-theme-secondary"><span>Min <strong class="text-theme-primary">${vals.length ? Math.min(...vals) : '—'}</strong></span><span>Max <strong class="text-theme-primary">${vals.length ? Math.max(...vals) : '—'}</strong></span><span>Pesées <strong class="text-theme-primary">${vals.length}</strong></span></div>
       </div>
       <div class="relative h-64 sm:h-80 w-full"><canvas id="bodyChart"></canvas></div>
-      ${selectedMetric === 'weight' ? '<p class="text-[11px] text-theme-muted mt-3">Points : pesées hebdo · tirets : trajectoire du plan vers 89 kg · ligne verticale : aujourd’hui.</p>' : ''}
+      ${selectedMetric === 'weight' ? '<p class="text-[11px] text-theme-muted mt-3">Points : pesées hebdo · tirets : trajectoire du plan (93 kg fin juin, 89–90 kg début septembre) · ligne verticale : aujourd’hui.</p>' : ''}
     </div>
   </div>`;
   renderBodyChart();

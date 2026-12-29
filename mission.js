@@ -6,14 +6,18 @@
 const MISSION = {
   start: '2026-12-28',
   startKg: 105.9,
+  milestoneKg: 93,
+  goalKg: 89.5,
+  // Environ 0,5 kg/sem. en moyenne, plus lent en montagne et pendant le Ramadan
   path: [
-    ['2026-12-28', 105.9], ['2027-01-06', 104.5], ['2027-01-16', 104.5],
-    ['2027-02-07', 100.5], ['2027-03-10', 99.2], ['2027-06-05', 91.0], ['2027-06-30', 89.0],
+    ['2026-12-28', 105.9], ['2027-01-06', 104.9], ['2027-01-16', 104.5],
+    ['2027-02-07', 102.7], ['2027-03-10', 101.5], ['2027-06-05', 94.2], ['2027-06-30', 93.0], ['2027-09-05', 89.5],
   ],
   events: [
     { label: 'Semi Valencia — sub 2h00', date: '2027-10-24' },
     { label: '10 km — sub 53 (bonus)', date: '2027-06-05' },
-    { label: 'Objectif 89 kg', date: '2027-06-30' },
+    { label: 'Palier 93 kg', date: '2027-06-30' },
+    { label: 'Objectif 89–90 kg', date: '2027-09-05' },
   ],
   phases: [
     { id: 'travel', label: 'Voyage & montagne — maintien', from: '2027-01-07', to: '2027-01-16' },
@@ -144,7 +148,7 @@ function computeBadges(streak) {
   const goodNights = Object.values(checkins).filter((c) => c.sleep_score >= 80).length;
   return [
     { label: 'Sous 104 kg', ok: minW < 104 }, { label: 'Sous 100 kg', ok: minW < 100 },
-    { label: 'Sous 95 kg', ok: minW < 95 }, { label: '89 kg', ok: minW <= 89 },
+    { label: 'Sous 95 kg', ok: minW < 95 }, { label: 'Palier 93 kg', ok: minW <= MISSION.milestoneKg }, { label: 'Objectif 89–90 kg', ok: minW <= MISSION.goalKg },
     { label: '4 pesées hebdo', ok: since.length >= 4 }, { label: '12 pesées hebdo', ok: since.length >= 12 },
     { label: 'Série 7 jours', ok: streak >= 7 }, { label: 'Série 30 jours', ok: streak >= 30 },
     { label: '10 séances muscu', ok: renfo >= 10 }, { label: '25 séances muscu', ok: renfo >= 25 },
@@ -228,7 +232,7 @@ function renderMission(container) {
   const target = plannedWeight(today);
   const gap = lw ? lw.weight - plannedWeight(lw.date) : null;
   const lost = lw ? MISSION.startKg - lw.weight : 0;
-  const pctGoal = Math.max(0, Math.min(100, Math.round((lost / (MISSION.startKg - 89)) * 100)));
+  const pctGoal = Math.max(0, Math.min(100, Math.round((lost / (MISSION.startKg - MISSION.goalKg)) * 100)));
   const xpPct = xp.next ? Math.round(((xp.xp - xp.floor) / (xp.next[0] - xp.floor)) * 100) : 100;
   const ci = checkins[today] || {};
   const wkDone = typeof weighInOfWeek === 'function' ? weighInOfWeek(today) : null;
@@ -268,13 +272,13 @@ function renderMission(container) {
         <div class="flex justify-between pt-2">${week}</div>
       </div>
       <div class="lg:col-span-7 surface rounded-3xl p-5 sm:p-6">
-        <div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h2 class="font-semibold text-theme-primary">Trajectoire vs plan</h2><span class="text-xs text-theme-muted">105,9 → 89 kg · 30/06 · pesées hebdo</span></div>
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h2 class="font-semibold text-theme-primary">Trajectoire vs plan</h2><span class="text-xs text-theme-muted">93 kg fin juin · 89–90 kg début septembre</span></div>
         <div class="h-56 sm:h-64"><canvas id="mission-chart"></canvas></div>
       </div>
     </div>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
       <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Dernière pesée</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${lw ? lw.weight.toFixed(1) : '—'}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs mt-1 ${gap != null && gap <= 0 ? 'text-emerald-500' : 'text-amber-500'}">${!lw ? 'Aucune pesée' : `${gap <= 0 ? `En avance de ${Math.abs(gap).toFixed(1)} kg` : `${gap.toFixed(1)} kg derrière le plan`}${pw ? ` · ${(lw.weight - pw.weight > 0 ? '+' : '') + (lw.weight - pw.weight).toFixed(1)} kg` : ''}`}</div></div>
-      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Cible du jour</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${target.toFixed(1)}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs text-theme-secondary mt-1">${pctGoal}% vers 89 kg</div></div>
+      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Cible du jour</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${target.toFixed(1)}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs text-theme-secondary mt-1">${pctGoal}% vers 89–90 kg</div></div>
       <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Pesée de la semaine</div><div class="text-2xl sm:text-3xl font-bold mt-1 ${wkDone ? 'text-emerald-500' : 'text-amber-500'}">${wkDone ? '✓' : 'À faire'}</div><div class="text-xs text-theme-secondary mt-1">Série de suivi : ${streak} j</div></div>
       <button type="button" onclick="openDailyForDate('${today}')" class="surface rounded-2xl p-4 sm:p-5 text-left"><div class="text-xs text-theme-muted">Sommeil</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${ci.sleep_min ? fmtSleep(ci.sleep_min) : '—'}</div><div class="text-xs text-theme-secondary mt-1">${ci.sleep_score != null ? `Score Circular ${ci.sleep_score}/100` : 'À saisir dans Quotidien'}</div></button>
     </div>
@@ -288,7 +292,7 @@ function renderMission(container) {
         </div>
         <div class="surface rounded-3xl p-5 sm:p-6">
           <h2 class="font-semibold text-theme-primary mb-3">Compte à rebours</h2>
-          <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <div class="grid grid-cols-2 gap-2 sm:gap-3">
             ${MISSION.events.map((ev) => `<div class="surface-subtle rounded-2xl p-3 text-center"><div class="text-xl sm:text-2xl font-bold text-theme-primary">${Math.max(0, mDays(today, ev.date))}</div><div class="text-[10px] text-theme-muted">jours</div><div class="text-[11px] sm:text-xs text-theme-secondary mt-1 leading-snug">${ev.label}</div></div>`).join('')}
           </div>
         </div>
@@ -308,7 +312,7 @@ function drawMissionChart() {
   const ctx = document.getElementById('mission-chart');
   if (!ctx) return;
   const labels = [], plan = [], actual = [];
-  for (let d = mDate(MISSION.start); mIso(d) <= '2027-06-30'; d = new Date(d.getTime() + 86400000)) {
+  for (let d = mDate(MISSION.start); mIso(d) <= MISSION.path[MISSION.path.length - 1][0]; d = new Date(d.getTime() + 86400000)) {
     const ds = mIso(d);
     labels.push(ds.slice(8, 10) + '/' + ds.slice(5, 7));
     plan.push(+plannedWeight(ds).toFixed(2));
