@@ -134,10 +134,11 @@ function computeXP() {
   MISSION.ranks.forEach((r, i) => { if (xp >= r[0]) { rank = r; next = MISSION.ranks[i + 1] || null; } });
   return { xp, rank: rank[1], floor: rank[0], next };
 }
+// Période spéciale : un jour non saisi ne casse pas la série et ne la fait pas monter
 function computeStreak() {
-  let streak = 0; let d = new Date();
-  if (!dailyLogs[mIso(d)]) d = new Date(d.getTime() - 86400000);
-  while (dailyLogs[mIso(d)] && mIso(d) >= MISSION.start) { streak++; d = new Date(d.getTime() - 86400000); }
+  let streak = 0; let ds = todayISO();
+  if (!dailyLogs[ds]) ds = fAdd(ds, -1);
+  for (; ds >= MISSION.start && (dailyLogs[ds] || isNeutralDay(ds)); ds = fAdd(ds, -1)) if (dailyLogs[ds]) streak++;
   return streak;
 }
 function computeBadges(streak) {
@@ -156,7 +157,7 @@ function computeBadges(streak) {
   ];
 }
 function coachAlerts() {
-  const alerts = []; const today = todayISO();
+  const alerts = []; const today = todayISO(); const neutral = isNeutralDay(today); // sommeil, FC et douleur restent surveillés
   const keys = Object.keys(checkins).sort().slice(-3);
   const lastKey = keys[keys.length - 1];
   const age = lastKey ? mDays(lastKey, today) : 99; // un relevé ancien ne décrit pas l'état du jour
@@ -169,12 +170,12 @@ function coachAlerts() {
   let lowProt = 0;
   for (let i = 1; i <= 7; i++) {
     const ds = mIso(new Date(mDate(today).getTime() - i * 86400000));
-    if (dailyLogs[ds]?.protein > 0 && !proteinOk(ds)) lowProt++; // 0 = non renseigné
+    if (dailyLogs[ds]?.protein > 0 && !proteinOk(ds) && !isNeutralDay(ds)) lowProt++; // 0 = non renseigné
   }
-  if (lowProt >= 3) alerts.push(`Protéines < 160 g sur ${lowProt} des 7 derniers jours.`);
+  if (lowProt >= 3 && !neutral) alerts.push(`Protéines < 160 g sur ${lowProt} des 7 derniers jours.`);
   const lw = lastWeighIn(today); const pw = previousWeighIn(lw);
-  if (lw && pw && mDays(lw.date, today) <= 7 && mDays(pw.date, lw.date) <= 10 && pw.weight - lw.weight > 1 && missionPhase(today).id !== 'travel') alerts.push(`Perte de ${(pw.weight - lw.weight).toFixed(1)} kg en une semaine → envisager +150 kcal si fatigue.`);
-  if (typeof weighInOfWeek === 'function' && !weighInOfWeek(today) && mDate(today).getDay() === 0) alerts.push('Pesée de la semaine non faite — dernier jour pour la saisir.');
+  if (lw && pw && !neutral && !weighPaused(lw.date) && !weighPaused(pw.date) && mDays(lw.date, today) <= 7 && mDays(pw.date, lw.date) <= 10 && pw.weight - lw.weight > 1 && missionPhase(today).id !== 'travel') alerts.push(`Perte de ${(pw.weight - lw.weight).toFixed(1)} kg en une semaine → envisager +150 kcal si fatigue.`);
+  if (typeof weighInOfWeek === 'function' && !weighInOfWeek(today) && !weighPaused(today) && mDate(today).getDay() === 0) alerts.push('Pesée de la semaine non faite — dernier jour pour la saisir.');
   return alerts;
 }
 
@@ -223,6 +224,7 @@ async function saveQuickDone(e, id) {
 function renderMission(container) {
   const today = todayISO();
   const phase = missionPhase(today);
+  const mode = isNeutralDay(today) ? periodMode(periodsOn(today)[0]) : null; const paused = weighPaused(today);
   const status = dayStatus(today);
   const xp = computeXP();
   const streak = computeStreak();
@@ -241,7 +243,7 @@ function renderMission(container) {
   for (let i = 0; i < 7; i++) {
     const ds = mIso(new Date(monday.getTime() + i * 86400000));
     const st = dayStatus(ds); const past = ds < today;
-    const color = st.rest ? 'bg-black/5 dark:bg-white/10 text-theme-muted' : st.complete ? 'btn-primary' : past ? 'bg-rose-500/15 text-rose-400' : 'surface-subtle text-theme-secondary';
+    const color = st.rest ? 'bg-black/5 dark:bg-white/10 text-theme-muted' : st.complete ? 'btn-primary' : past && !isNeutralDay(ds) ? 'bg-rose-500/15 text-rose-400' : 'surface-subtle text-theme-secondary';
     week += `<div class="flex flex-col items-center gap-1"><span class="text-[10px] text-theme-muted">${['L', 'M', 'M', 'J', 'V', 'S', 'D'][i]}</span>
       <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-xs font-semibold ${color} ${ds === today ? 'ring-2 ring-emerald-500' : ''}">${st.rest ? '·' : st.complete ? '✓' : st.items.length}</div></div>`;
   }
@@ -249,7 +251,7 @@ function renderMission(container) {
   <div class="space-y-5 sm:space-y-6 fade-in">
     <section class="hero rounded-3xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
       <div class="min-w-0">
-        <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">Mission 2027 · ${phase.label}</div>
+        <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">Mission 2027 · ${mode ? mode.label : phase.label}</div>
         <h1 class="text-3xl sm:text-5xl font-bold text-white mt-2 leading-tight">Forge ton<br class="sm:hidden"> Hybrid Athlete.</h1>
         <p class="text-sm sm:text-base text-white/85 mt-3 max-w-xl italic">« ${dailyQuote()} »</p>
       </div>
@@ -259,16 +261,18 @@ function renderMission(container) {
         <div class="text-[10px] text-white/70 mt-1">${xp.next ? `${xp.next[0] - xp.xp} XP → ${xp.next[1]}` : 'Rang maximal'}</div>
       </div>
     </section>
+    ${periodBanner(today)}
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
       <div class="lg:col-span-5 surface rounded-3xl p-5 sm:p-6 space-y-4">
         <div class="flex items-center justify-between"><h2 class="font-semibold text-theme-primary">Mission du jour</h2><span class="text-[11px] text-theme-muted">Z2 : ${MISSION.hr.z2}${today < '2027-02-01' ? ` · ${MISSION.hr.z2note}` : ''}</span></div>
-        ${status.rest ? '<p class="text-sm text-theme-secondary">Jour de repos. Mobilité 10 min, sommeil et protéines.</p>'
+        ${status.rest ? `<p class="text-sm text-theme-secondary">${mode ? mode.sport : 'Jour de repos. Mobilité 10 min, sommeil et protéines.'}</p>`
           : status.items.map((i) => `<div class="surface-subtle rounded-2xl p-4 flex items-center justify-between gap-3">
               <div class="min-w-0"><div class="text-sm font-semibold text-theme-primary">${esc(i.label)}</div><div class="text-xs text-theme-muted">${i.when}</div></div>
               ${i.done ? '<span class="shrink-0 text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">Fait</span>'
                 : i.status === 'skipped' || i.status === 'moved' ? `<span class="shrink-0 text-xs text-theme-muted">${i.status === 'moved' ? 'Déplacé' : 'Sauté'}</span>`
                 : `<button type="button" onclick="${i.id ? `openQuickDone('${i.id}')` : `openDailyForDate('${today}')`}" class="shrink-0 text-xs px-4 min-h-[44px] rounded-full btn-primary font-semibold">Valider</button>`}
             </div>${!i.done && i.id && window.quickEditing === i.id ? quickDoneForm(i) : ''}`).join('')}
+        <button type="button" onclick="navigate('home')" class="w-full min-h-[44px] flex items-center justify-between gap-2 text-left text-sm text-theme-secondary"><span>Avec Tariq : Asr à l’heure, puis ${targets.quranDaily} min de Coran</span><span aria-hidden="true">›</span></button>
         <div class="flex justify-between pt-2">${week}</div>
       </div>
       <div class="lg:col-span-7 surface rounded-3xl p-5 sm:p-6">
@@ -277,9 +281,9 @@ function renderMission(container) {
       </div>
     </div>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Dernière pesée</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${lw ? lw.weight.toFixed(1) : '—'}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs mt-1 ${gap != null && gap <= 0 ? 'text-emerald-500' : 'text-amber-500'}">${!lw ? 'Aucune pesée' : `${gap <= 0 ? `En avance de ${Math.abs(gap).toFixed(1)} kg` : `${gap.toFixed(1)} kg derrière le plan`}${pw ? ` · ${(lw.weight - pw.weight > 0 ? '+' : '') + (lw.weight - pw.weight).toFixed(1)} kg` : ''}`}</div></div>
+      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Dernière pesée</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${lw ? lw.weight.toFixed(1) : '—'}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs mt-1 ${gap != null && gap <= 0 ? 'text-emerald-500' : paused ? 'text-theme-muted' : 'text-amber-500'}">${!lw ? 'Aucune pesée' : `${gap <= 0 ? `En avance de ${Math.abs(gap).toFixed(1)} kg` : `${gap.toFixed(1)} kg derrière le plan`}${pw ? ` · ${(lw.weight - pw.weight > 0 ? '+' : '') + (lw.weight - pw.weight).toFixed(1)} kg` : ''}`}</div></div>
       <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Cible du jour</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${target.toFixed(1)}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs text-theme-secondary mt-1">${pctGoal}% vers 89–90 kg</div></div>
-      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Pesée de la semaine</div><div class="text-2xl sm:text-3xl font-bold mt-1 ${wkDone ? 'text-emerald-500' : 'text-amber-500'}">${wkDone ? '✓' : 'À faire'}</div><div class="text-xs text-theme-secondary mt-1">Série de suivi : ${streak} j</div></div>
+      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Pesée de la semaine</div><div class="text-2xl sm:text-3xl font-bold mt-1 ${wkDone ? 'text-emerald-500' : paused ? 'text-theme-secondary' : 'text-amber-500'}">${wkDone ? '✓' : paused ? 'En pause' : 'À faire'}</div><div class="text-xs text-theme-secondary mt-1">Série de suivi : ${streak} j</div></div>
       <button type="button" onclick="openDailyForDate('${today}')" class="surface rounded-2xl p-4 sm:p-5 text-left"><div class="text-xs text-theme-muted">Sommeil</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${ci.sleep_min ? fmtSleep(ci.sleep_min) : '—'}</div><div class="text-xs text-theme-secondary mt-1">${ci.sleep_score != null ? `Score Circular ${ci.sleep_score}/100` : 'À saisir dans Quotidien'}</div></button>
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
@@ -288,7 +292,7 @@ function renderMission(container) {
           <h2 class="font-semibold text-theme-primary">Signaux du coach</h2>
           ${checkinsAvailable ? '' : `<p class="text-xs text-amber-500">Données sommeil indisponibles : ${checkinsError || 'table checkins'}.</p>`}
           ${alerts.length ? alerts.map((a) => `<div class="text-sm text-amber-500 flex gap-2"><span aria-hidden="true">⚠</span><span>${a}</span></div>`).join('')
-            : '<p class="text-sm text-emerald-500">Aucun signal d’alerte. Exécute le plan.</p>'}
+            : `<p class="text-sm text-emerald-500">Aucun signal d’alerte. ${mode ? 'Suis les consignes du mode.' : 'Exécute le plan.'}</p>`}
         </div>
         <div class="surface rounded-3xl p-5 sm:p-6">
           <h2 class="font-semibold text-theme-primary mb-3">Compte à rebours</h2>

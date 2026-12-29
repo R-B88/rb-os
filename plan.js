@@ -114,6 +114,7 @@ function planStatusChip(i, ds) {
   const [cls, txt] = i.done ? ['bg-emerald-500/15 text-emerald-500', i.auto ? '✓ Fait (auto)' : '✓ Fait']
     : i.status === 'skipped' ? ['bg-rose-500/15 text-rose-400', 'Sauté']
     : i.status === 'moved' ? ['surface-subtle text-theme-muted', 'Déplacé']
+    : ds < today && isNeutralDay(ds) ? ['surface-subtle text-theme-secondary', 'Non faite']
     : ds < today ? ['bg-rose-500/15 text-rose-400', 'Manqué'] : ['surface-subtle text-theme-secondary', 'À faire'];
   return `<span class="text-[11px] px-2 py-0.5 rounded-full font-semibold shrink-0 ${cls}">${txt}</span>`;
 }
