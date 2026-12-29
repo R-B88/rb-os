@@ -169,7 +169,7 @@ function coachAlerts() {
   let lowProt = 0;
   for (let i = 1; i <= 7; i++) {
     const ds = mIso(new Date(mDate(today).getTime() - i * 86400000));
-    if (dailyLogs[ds] && !proteinOk(ds)) lowProt++;
+    if (dailyLogs[ds]?.protein > 0 && !proteinOk(ds)) lowProt++; // 0 = non renseigné
   }
   if (lowProt >= 3) alerts.push(`Protéines < 160 g sur ${lowProt} des 7 derniers jours.`);
   const lw = lastWeighIn(today); const pw = previousWeighIn(lw);
