@@ -57,6 +57,47 @@ let weightGoals = [];
 let dailyHadiths = [];
 let hadithIndex = 0;
 
+// Règles nutrition (Ziyad) — valeurs par défaut à valider
+const KCAL_RULES = { minRatio: 0.8, trainingBonus: 200, tolerance: 100 };
+
+// Chargement : tant qu'une table n'a pas été lue, on n'écrit pas dessus (sinon on écraserait par du vide)
+const NOT_LOADED = 'chargement en cours';
+let loadErrors = { daily: NOT_LOADED, body: NOT_LOADED };
+
+// Brouillons de Quotidien, par date : une re-création de la vue ne doit jamais effacer une saisie
+let dailyDrafts = {};
+let savingDaily = false;
+function setDraft(ds, key, value) { (dailyDrafts[ds] = dailyDrafts[ds] || {})[key] = value; }
+function clearDraft(ds, prefix = '') {
+  if (!dailyDrafts[ds]) return;
+  Object.keys(dailyDrafts[ds]).forEach((k) => { if (k.startsWith(prefix)) delete dailyDrafts[ds][k]; });
+  if (!Object.keys(dailyDrafts[ds]).length) delete dailyDrafts[ds];
+}
+function bindDailyDraft(ds) {
+  const form = document.getElementById('daily-form'); if (!form) return;
+  Object.entries(dailyDrafts[ds] || {}).forEach(([k, v]) => {
+    if (k === 'w-type') { const r = form.querySelector(`input[name="w-type"][value="${v}"]`); if (r) r.checked = true; return; }
+    if (k === 'd-prayers') { setPrayers(v === '' ? null : Number(v), true); return; }
+    const el = document.getElementById(k); if (!el) return;
+    if (el.type === 'checkbox') el.checked = v; else el.value = v;
+    if (k.startsWith('q-')) { const d = el.closest('details'); if (d) d.open = true; }
+    el.dispatchEvent(new Event('input'));
+  });
+  const capture = (e) => {
+    const el = e.target;
+    if (el.name === 'w-type') setDraft(ds, 'w-type', el.value);
+    else if (/^[cdwq]-/.test(el.id)) setDraft(ds, el.id, el.type === 'checkbox' ? el.checked : el.value);
+  };
+  form.addEventListener('input', capture);
+}
+function loadBanner() {
+  const errs = Object.values(loadErrors).filter(Boolean);
+  if (typeof checkinsAvailable !== 'undefined' && !checkinsAvailable) errs.push(`sommeil : ${checkinsError}`);
+  if (!errs.length) return '';
+  return `<div class="surface rounded-2xl p-4 text-sm text-amber-500 flex flex-wrap items-center justify-between gap-3" role="alert"><span>Données non chargées (${esc(errs.join(' · '))}). L’enregistrement concerné est bloqué pour ne rien écraser.</span>
+    <button type="button" onclick="syncFromSupabase()" class="px-4 py-2 rounded-full surface-subtle text-xs font-semibold text-theme-primary">Réessayer</button></div>`;
+}
+
 // ---------- Helpers ----------
 function todayISO() { return fIso(new Date()); }
 function fIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
@@ -78,13 +119,28 @@ function showToast(message) {
 function refresh() { renderView(); lucide.createIcons(); }
 function weighInOfWeek(ds) { const ws = weekStart(ds); return bodyComp.filter((b) => weekStart(b.date) === ws && b.weight > 0).pop() || null; }
 
+// Cible du jour : +200 kcal les jours de course ou de jambes (fait, ou prévu et non annulé)
+function isFuelDay(ds) {
+  if (workouts.some((w) => w.date === ds && w.type === 'Course')) return true;
+  const plan = hasPlan() ? sessionPlan(ds) : [];
+  return plan.some((p) => (!p.status || p.status === 'planned' || p.status === 'done') && !(p.status === 'planned' && ds < todayISO() && !workouts.some((w) => w.date === ds && w.type === p.type))
+    && (p.type === 'Course' || (p.type === 'Renfo' && /jambe|bas du corps/i.test(p.title || p.label || ''))));
+}
+function kcalTarget(ds) { return (dailyLogs[ds]?.targetsSnapshot?.kcal || targets.kcal) + (isFuelDay(ds) ? KCAL_RULES.trainingBonus : 0); }
+// 'none' | 'low' | 'ok' | 'over' — un apport trop bas n'est pas une réussite
+function kcalStatus(ds) {
+  const log = dailyLogs[ds]; if (!log || !(log.kcal > 0)) return 'none';
+  const base = log.targetsSnapshot?.kcal || targets.kcal;
+  if (log.kcal < base * KCAL_RULES.minRatio) return 'low';
+  return log.kcal > kcalTarget(ds) + KCAL_RULES.tolerance ? 'over' : 'ok';
+}
+
 // Score du jour — utilisé par mission.js (XP)
 function getDayScore(ds) {
   const log = dailyLogs[ds];
   const hasSport = workouts.some((w) => w.date === ds);
   if (!log && !hasSport) return { score: 0, logged: false, kcalOk: false, prayersOk: false, hasSport: false };
-  const kT = log?.targetsSnapshot?.kcal || targets.kcal;
-  const kcalOk = Boolean(log && log.kcal > 0 && log.kcal <= kT + 100);
+  const kcalOk = kcalStatus(ds) === 'ok';
   const prayersOk = Boolean(log && log.prayers === 5);
   return { score: (kcalOk ? 40 : 0) + (prayersOk ? 30 : 0) + (hasSport ? 30 : 0), logged: true, kcalOk, prayersOk, hasSport };
 }
@@ -144,7 +200,7 @@ async function loadDailyHadithLoop(force = false) {
   }
 }
 async function syncFromSupabase() {
-  if (!currentUser) { dailyLogs = {}; workouts = []; specialPeriods = []; bodyComp = []; weightGoals = []; dailyHadiths = []; refresh(); return; }
+  if (!currentUser) { dailyLogs = {}; workouts = []; specialPeriods = []; bodyComp = []; weightGoals = []; dailyHadiths = []; dailyDrafts = {}; loadErrors = { daily: NOT_LOADED, body: NOT_LOADED }; refresh(); return; }
   const [mRes, lRes, pRes, gRes, wRes] = await Promise.all([
     sb.from('body_metrics').select('measured_on, weight_kg, bmi, body_fat_pct, visceral_fat, bmr_kcal, water_pct, protein_pct, muscle_kg').order('measured_on', { ascending: true }),
     sb.from('daily_logs').select('log_date, calories_kcal, notes').order('log_date', { ascending: false }),
@@ -152,6 +208,7 @@ async function syncFromSupabase() {
     sb.from('weight_goals').select('label, target_kg, is_final').order('target_kg', { ascending: false }),
     sb.from('workout_sessions').select('id, session_date, sport_type, feeling, comment, duration_min, distance_km, created_at').order('session_date', { ascending: false }).order('created_at', { ascending: false }),
   ]);
+  loadErrors = { daily: lRes.error ? `journal : ${lRes.error.message}` : '', body: mRes.error ? `pesées : ${mRes.error.message}` : '' };
   if (!mRes.error) {
     bodyComp = (mRes.data || []).map((r) => ({
       date: r.measured_on, weight: Number(r.weight_kg ?? 0), bmr: Number(r.bmr_kcal ?? 0), fat: Number(r.body_fat_pct ?? 0),
@@ -305,9 +362,9 @@ function closeDayDrawer() {
   document.getElementById('day-drawer').classList.add('translate-x-full');
 }
 function dayFlags(ds) {
-  const log = dailyLogs[ds]; const kT = log?.targetsSnapshot?.kcal || targets.kcal;
+  const log = dailyLogs[ds]; const ks = kcalStatus(ds);
   return {
-    log, kcalOk: Boolean(log && log.kcal > 0 && log.kcal <= kT + 100), kcalOver: Boolean(log && log.kcal > kT + 100),
+    log, kcalOk: ks === 'ok', kcalOver: ks === 'over',
     sport: workouts.filter((w) => w.date === ds), weigh: bodyComp.find((b) => b.date === ds), ci: getCheckin(ds),
     plan: hasPlan() && typeof MISSION !== 'undefined' && ds >= MISSION.start ? dayStatus(ds) : null,
   };
@@ -356,7 +413,7 @@ function renderAgenda(container) {
       </div>
       <div class="grid grid-cols-7 gap-1 sm:gap-2 mb-1.5 text-center text-[10px] sm:text-[11px] font-medium text-theme-muted uppercase"><div>L</div><div>M</div><div>M</div><div>J</div><div>V</div><div>S</div><div>D</div></div>
       <div class="grid grid-cols-7 gap-1 sm:gap-2">${cells}</div>
-      <p class="text-[11px] text-theme-muted mt-3 px-1">Bordure verte : séances prévues faites · rouge : séance prévue manquée.</p>
+      <p class="text-[11px] text-theme-muted mt-3 px-1">Bordure orange : séances prévues faites · rouge : séance prévue manquée.</p>
     </div>
   </div>`;
 }
@@ -370,7 +427,7 @@ function openDayDrawer(ds) {
   let html = ds <= today ? `<button type="button" onclick="openDailyForDate('${ds}')" class="w-full py-3 rounded-full btn-primary text-sm font-semibold">Éditer cette journée</button>` : '';
   let empty = true;
   if (periods.length) html += drawerBlock('Période', 'text-amber-500', periods.map((p) => drawerRow(p.title, `${formatShortDateFR(p.start_date)} → ${formatShortDateFR(p.end_date)}`)).join(''));
-  if (f.plan && !f.plan.rest) html += drawerBlock('Plan du jour', 'text-emerald-500', f.plan.items.map((i) => drawerRow(i.label, i.done ? '<span class="text-emerald-500">✓ Fait</span>' : ds < today ? '<span class="text-rose-400">Manqué</span>' : 'À faire')).join(''));
+  if (f.plan && !f.plan.rest) html += drawerBlock('Plan du jour', 'text-emerald-500', f.plan.items.map((i) => drawerRow(esc(i.label), i.done ? '<span class="text-emerald-500">✓ Fait</span>' : ds < today ? '<span class="text-rose-400">Manqué</span>' : 'À faire')).join(''));
   if (f.sport.length) {
     empty = false;
     html += drawerBlock('Sport', 'text-violet-500', f.sport.map((w) => `<div class="py-2">
@@ -384,7 +441,7 @@ function openDayDrawer(ds) {
   }
   if (f.log) {
     empty = false; const s = f.log.targetsSnapshot || targets;
-    html += drawerBlock('Nutrition', 'text-emerald-500', drawerRow('Calories', `${v(raw.kcal)} / ${s.kcal} kcal ${f.kcalOk ? '✓' : ''}`) + drawerRow('Protéines', `${v(raw.protein)} / ${s.protein} g`) + drawerRow('Glucides', v(raw.carbs, ' g')) + drawerRow('Lipides', v(raw.fat, ' g')) + drawerRow('Eau', v(raw.water, ' L')));
+    html += drawerBlock('Nutrition', 'text-emerald-500', drawerRow('Calories', `${v(raw.kcal)} / ${kcalTarget(ds)} kcal ${f.kcalOk ? '✓' : ''}`) + drawerRow('Protéines', `${v(raw.protein)} / ${s.protein} g`) + drawerRow('Glucides', v(raw.carbs, ' g')) + drawerRow('Lipides', v(raw.fat, ' g')) + drawerRow('Eau', v(raw.water, ' L')));
     html += drawerBlock('Spirituel', 'text-amber-500', drawerRow('Prières', raw.prayers === 5 ? '5 / 5 ✓' : raw.prayers === 0 ? 'Pas toutes' : '—') + drawerRow('Lecture', v(raw.reading, ' min')) + drawerRow('Adhkar', raw.adhkar ? 'Fait' : '—') + (f.log.gratitude ? `<div class="pt-2 text-xs italic text-theme-secondary">« ${esc(f.log.gratitude)} »</div>` : ''));
   }
   if (f.weigh) { empty = false; html += drawerBlock('Pesée hebdo', 'text-sky-500', BODY_METRICS.map((m) => drawerRow(m.label, `${f.weigh[m.key] || '—'} ${m.unit}`)).join('')); }
@@ -447,6 +504,7 @@ function renderDaily(container) {
         ${ds !== today ? `<button type="button" onclick="selectedDailyDate='${today}'; refresh();" class="px-3 py-2 rounded-full surface-subtle text-xs font-medium text-theme-primary">Aujourd'hui</button>` : ''}
       </div>
     </div>
+    ${loadBanner()}
     <form id="daily-form" onsubmit="saveDailyForm(event)" class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
       ${dailyBlock('moon', 'text-sky-500', 'Sommeil & récupération', '<span class="text-[11px] text-theme-muted">Circular · le matin</span>',
         `<div class="grid grid-cols-2 gap-3">
@@ -456,7 +514,7 @@ function renderDaily(container) {
           ${fld('c-pain-d', 'Gêne ITB (0–10)', ci.itb_pain, '1', '', 'max="10"')}
           <div class="col-span-2"><label for="c-notes-d" class="block text-xs text-theme-secondary mb-1.5">Note récup (énergie, contexte…)</label><input type="text" id="c-notes-d" value="${esc(ci.notes)}" class="${inp}"/></div>
         </div>`)}
-      ${dailyBlock('utensils', 'text-emerald-500', 'Nutrition & eau', `<span class="text-[11px] text-theme-muted">Cible ${snap.kcal} kcal · ${snap.protein} g prot.</span>`,
+      ${dailyBlock('utensils', 'text-emerald-500', 'Nutrition & eau', `<span class="text-[11px] text-theme-muted">Cible ${kcalTarget(ds)} kcal · ${snap.protein} g prot.</span>`,
         `<div class="grid grid-cols-2 gap-3">${fld('d-kcal', 'Calories (kcal)', raw.kcal, '1', 'col-span-2')}${fld('d-protein', 'Protéines (g)', raw.protein)}${fld('d-carbs', 'Glucides (g)', raw.carbs)}${fld('d-fat', 'Lipides (g)', raw.fat)}${fld('d-water', 'Eau (L)', raw.water, '0.1')}</div>`)}
       ${dailyBlock('activity', 'text-violet-500', 'Sport', `<span class="text-[11px] text-theme-muted">${daySessions.length} séance(s)</span>`,
         `<div class="space-y-2"><div class="text-[11px] uppercase tracking-wider text-theme-muted font-medium">Plan du jour</div>${planHtml}</div>
@@ -492,11 +550,13 @@ function renderDaily(container) {
     </form>
   </div>`;
   setPrayers(prayersRaw, true);
+  bindDailyDraft(ds);
 }
 function setPrayers(v, init = false) {
   const el = document.getElementById('d-prayers'); if (!el) return;
   if (!init && el.value !== '' && Number(el.value) === v) v = null; // re-clic = non renseigné
   el.value = v ?? '';
+  if (!init) setDraft(selectedDailyDate || todayISO(), 'd-prayers', el.value);
   const l = document.getElementById('prayer-label');
   l.textContent = v === 5 ? '5 / 5 accomplies' : v === 0 ? 'Pas toutes' : 'Non renseigné';
   l.className = `font-semibold ${v === 5 ? 'text-emerald-500' : v === 0 ? 'text-amber-500' : 'text-theme-muted'}`;
@@ -516,16 +576,30 @@ function workoutPayload(force) {
     distance_km: km ? Math.min(100, Math.max(0, km)) : null,
   };
 }
-async function addWorkoutFromDaily(silent = false) {
-  if (!currentUser) return false;
-  const w = workoutPayload(!silent); if (!w) return false;
+// Retour : 'none' (rien à ajouter) | 'saved' | message d'erreur
+async function insertWorkoutFromDaily(force) {
+  const w = workoutPayload(force); if (!w) return 'none';
   const { error } = await sb.from('workout_sessions').insert({ user_id: currentUser.id, ...w });
-  if (error) { showToast(`Erreur séance : ${error.message}`); return false; }
-  if (!silent) { showToast('Séance ajoutée'); await syncFromSupabase(); }
-  return true;
+  if (error) return `séance : ${error.message}`;
+  clearDraft(w.session_date, 'w-');
+  return 'saved';
+}
+async function addWorkoutFromDaily() {
+  if (!currentUser || savingDaily) return;
+  savingDaily = true;
+  try {
+    const res = await insertWorkoutFromDaily(true);
+    if (res !== 'saved') { showToast(`Erreur ${esc(res)}`); return; }
+    showToast('Séance ajoutée'); await syncFromSupabase();
+  } finally { savingDaily = false; }
 }
 async function saveDailyForm(e) {
-  e.preventDefault(); if (!currentUser) return;
+  e.preventDefault(); if (!currentUser || savingDaily) return;
+  if (loadErrors.daily) { showToast('Journal non chargé : enregistrement bloqué pour ne rien écraser. Réessaie.'); return; }
+  savingDaily = true;
+  try { await persistDailyForm(); } finally { savingDaily = false; }
+}
+async function persistDailyForm() {
   const ds = selectedDailyDate || todayISO(); const prev = dailyLogs[ds] || {};
   const pr = document.getElementById('d-prayers').value;
   const meta = {
@@ -543,20 +617,24 @@ async function saveDailyForm(e) {
     const { error } = await sb.from('daily_logs').upsert({ user_id: currentUser.id, log_date: ds, calories_kcal: kcal, notes: JSON.stringify(meta) }, { onConflict: 'user_id,log_date' });
     if (error) errors.push(`journée : ${error.message}`); else saved++;
   }
-  if (ciTouched) {
+  if (ciTouched && typeof checkinsAvailable !== 'undefined' && !checkinsAvailable) errors.push('sommeil non chargé, donc non enregistré');
+  else if (ciTouched) {
     const { error } = await sb.from('checkins').upsert({ user_id: currentUser.id, check_date: ds, ...ci }, { onConflict: 'user_id,check_date' });
     if (error) errors.push(`sommeil : ${error.message}`); else saved++;
   }
-  if (await addWorkoutFromDaily(true)) saved++;
-  if (errors.length) showToast(`Erreur ${errors.join(' · ')}`);
+  const added = await insertWorkoutFromDaily(false);
+  if (added === 'saved') saved++; else if (added !== 'none') errors.push(added);
+  // Le brouillon n'est effacé que si tout est enregistré (la pesée a son propre bouton)
+  if (!errors.length) ['c-', 'd-', 'w-'].forEach((p) => clearDraft(ds, p));
+  if (errors.length) showToast(`Erreur ${esc(errors.join(' · '))}`);
   else showToast(saved ? `Journée du ${formatShortDateFR(ds)} enregistrée` : 'Rien à enregistrer');
-  if (typeof loadCheckins === 'function') await loadCheckins();
   await syncFromSupabase();
 }
 
 // ---------- PESÉE HEBDOMADAIRE (règle : 1 par semaine lun→dim) ----------
 async function saveWeighIn(prefix, date) {
   if (!currentUser || !date) return;
+  if (loadErrors.body) { showToast('Pesées non chargées : enregistrement bloqué. Réessaie.'); return; }
   const num = (id) => readNum(prefix + id);
   const row = { weight_kg: num('weight'), bmr_kcal: num('bmr'), body_fat_pct: num('fat'), muscle_kg: num('muscle'), visceral_fat: num('visceral'), bmi: num('bmi'), water_pct: num('water'), protein_pct: num('protein') };
   if (row.weight_kg == null) { showToast('Poids requis pour une pesée'); return; }
@@ -568,6 +646,7 @@ async function saveWeighIn(prefix, date) {
     const { error: dErr } = await sb.from('body_metrics').delete().in('measured_on', others);
     if (dErr) showToast(`Ancienne pesée non supprimée : ${dErr.message}`);
   }
+  if (prefix === 'q-') clearDraft(date, 'q-');
   showToast('Pesée hebdo enregistrée'); await syncFromSupabase();
 }
 
@@ -763,7 +842,12 @@ function saveSettingsForm(e) {
 // ---------- BOOT ----------
 window.addEventListener('DOMContentLoaded', async () => {
   applyTheme(currentThemePref); renderNav(); lucide.createIcons();
-  sb.auth.onAuthStateChange(async (_e, session) => { currentUser = session?.user || null; renderNav(); await syncFromSupabase(); });
-  const { data: { session } } = await sb.auth.getSession();
-  currentUser = session?.user || null; renderNav(); await syncFromSupabase();
+  // INITIAL_SESSION est émis à l'abonnement : un seul chargement au démarrage.
+  // SIGNED_IN est réémis au retour sur l'onglet : on ne recharge pas pendant une saisie.
+  sb.auth.onAuthStateChange((event, session) => {
+    const before = currentUser?.id; const editing = Object.keys(dailyDrafts).length > 0 || Boolean(window.quickEditing);
+    currentUser = session?.user || null; renderNav(); lucide.createIcons();
+    const changed = before !== currentUser?.id;
+    if (event === 'INITIAL_SESSION' || changed || (event === 'SIGNED_IN' && !editing)) setTimeout(() => syncFromSupabase(), 0);
+  });
 });
