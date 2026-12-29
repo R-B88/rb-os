@@ -1,5 +1,5 @@
 // =====================================================
-// FORGE — Hybrid Athlete OS v7
+// FORGE — Hybrid Athlete OS v11
 // Quotidien = point de saisie unique · pesée hebdomadaire · page Spirituel
 // =====================================================
 const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
@@ -56,6 +56,7 @@ let bodyComp = [];
 let weightGoals = [];
 let dailyHadiths = [];
 let hadithIndex = 0;
+let weekIntentions = {}; // { lundi: texte } — une seule par semaine
 
 // Règles nutrition (Ziyad) — valeurs par défaut à valider
 const KCAL_RULES = { minRatio: 0.8, trainingBonus: 200, tolerance: 100 };
@@ -77,7 +78,7 @@ function bindDailyDraft(ds) {
   const form = document.getElementById('daily-form'); if (!form) return;
   Object.entries(dailyDrafts[ds] || {}).forEach(([k, v]) => {
     if (k === 'w-type') { const r = form.querySelector(`input[name="w-type"][value="${v}"]`); if (r) r.checked = true; return; }
-    if (k === 'd-prayers') { setPrayers(v === '' ? null : Number(v), true); return; }
+    if (k === 'd-prayers') { setDailyPrayers(JSON.parse(v || '{}'), true); return; }
     const el = document.getElementById(k); if (!el) return;
     if (el.type === 'checkbox') el.checked = v; else el.value = v;
     if (k.startsWith('q-')) { const d = el.closest('details'); if (d) d.open = true; }
@@ -135,14 +136,10 @@ function kcalStatus(ds) {
   return log.kcal > kcalTarget(ds) + KCAL_RULES.tolerance ? 'over' : 'ok';
 }
 
-// Score du jour — utilisé par mission.js (XP)
+// Résumé du jour — utilisé par mission.js (XP). Les prières n'y entrent pas : pas de score de la foi.
 function getDayScore(ds) {
-  const log = dailyLogs[ds];
   const hasSport = workouts.some((w) => w.date === ds);
-  if (!log && !hasSport) return { score: 0, logged: false, kcalOk: false, prayersOk: false, hasSport: false };
-  const kcalOk = kcalStatus(ds) === 'ok';
-  const prayersOk = Boolean(log && log.prayers === 5);
-  return { score: (kcalOk ? 40 : 0) + (prayersOk ? 30 : 0) + (hasSport ? 30 : 0), logged: true, kcalOk, prayersOk, hasSport };
+  return { logged: Boolean(dailyLogs[ds]) || hasSport, kcalOk: kcalStatus(ds) === 'ok', hasSport };
 }
 
 // ---------- Thème ----------
@@ -185,6 +182,23 @@ function parseNotesMeta(notes) {
   if (!notes) return {};
   try { const p = JSON.parse(notes); return p && typeof p === 'object' ? p : { text: notes }; } catch { return { text: notes }; }
 }
+function logFromRow(row) {
+  const m = parseNotesMeta(row.notes);
+  return {
+    kcal: Number(row.calories_kcal ?? 0), protein: Number(m.protein ?? 0), carbs: Number(m.carbs ?? 0), fat: Number(m.fat ?? 0),
+    water: Number(m.water ?? 0), prayers: Number(m.prayers ?? 0) === 5 ? 5 : 0, reading: Number(m.reading ?? 0),
+    adhkar: Boolean(m.adhkar), gratitude: m.gratitude || '', targetsSnapshot: m.targetsSnapshot || { ...targets },
+    raw: { ...m, kcal: row.calories_kcal }, // valeurs brutes : null = non renseigné
+  };
+}
+// L'intention de la semaine vit sur la ligne du lundi. Si cette ligne ne contient rien d'autre, ce n'est pas une journée saisie.
+function applyLogRow(row) {
+  const ds = row.log_date, m = parseNotesMeta(row.notes);
+  if (m.week_intention) weekIntentions[ds] = m.week_intention; else delete weekIntentions[ds];
+  const intentionOnly = m.week_intention && row.calories_kcal == null
+    && Object.entries(m).every(([k, v]) => k === 'week_intention' || k === 'targetsSnapshot' || v === null || v === '' || v === false);
+  if (intentionOnly) delete dailyLogs[ds]; else dailyLogs[ds] = logFromRow(row);
+}
 async function loadDailyHadithLoop(force = false) {
   const today = todayISO();
   if (!force) {
@@ -200,7 +214,7 @@ async function loadDailyHadithLoop(force = false) {
   }
 }
 async function syncFromSupabase() {
-  if (!currentUser) { dailyLogs = {}; workouts = []; specialPeriods = []; bodyComp = []; weightGoals = []; dailyHadiths = []; dailyDrafts = {}; loadErrors = { daily: NOT_LOADED, body: NOT_LOADED }; refresh(); return; }
+  if (!currentUser) { dailyLogs = {}; workouts = []; specialPeriods = []; bodyComp = []; weightGoals = []; dailyHadiths = []; dailyDrafts = {}; weekIntentions = {}; intentionDraft = null; loadErrors = { daily: NOT_LOADED, body: NOT_LOADED }; refresh(); return; }
   const [mRes, lRes, pRes, gRes, wRes] = await Promise.all([
     sb.from('body_metrics').select('measured_on, weight_kg, bmi, body_fat_pct, visceral_fat, bmr_kcal, water_pct, protein_pct, muscle_kg').order('measured_on', { ascending: true }),
     sb.from('daily_logs').select('log_date, calories_kcal, notes').order('log_date', { ascending: false }),
@@ -217,17 +231,8 @@ async function syncFromSupabase() {
     }));
   }
   if (!lRes.error) {
-    const map = {};
-    (lRes.data || []).forEach((row) => {
-      const m = parseNotesMeta(row.notes);
-      map[row.log_date] = {
-        kcal: Number(row.calories_kcal ?? 0), protein: Number(m.protein ?? 0), carbs: Number(m.carbs ?? 0), fat: Number(m.fat ?? 0),
-        water: Number(m.water ?? 0), prayers: Number(m.prayers ?? 0) === 5 ? 5 : 0, reading: Number(m.reading ?? 0),
-        adhkar: Boolean(m.adhkar), gratitude: m.gratitude || '', targetsSnapshot: m.targetsSnapshot || { ...targets },
-        raw: { ...m, kcal: row.calories_kcal }, // valeurs brutes : null = non renseigné
-      };
-    });
-    dailyLogs = map;
+    dailyLogs = {}; weekIntentions = {};
+    (lRes.data || []).forEach(applyLogRow);
   }
   if (!wRes.error) {
     workouts = (wRes.data || []).map((r) => ({
@@ -245,7 +250,7 @@ async function syncFromSupabase() {
 function cycleHadith(delta) { if (!dailyHadiths.length) return; hadithIndex = (hadithIndex + delta + dailyHadiths.length) % dailyHadiths.length; refresh(); }
 async function redrawHadithLoop() { await loadDailyHadithLoop(true); showToast('Nouveau tirage de 10 hadiths'); refresh(); }
 function exportBackupJSON() {
-  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), targets, weightGoals, bodyComp, dailyLogs, workouts, specialPeriods }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), targets, weightGoals, bodyComp, dailyLogs, weekIntentions, workouts, specialPeriods }, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob); const a = document.createElement('a');
   a.href = url; a.download = `forge-backup-${todayISO()}.json`; a.click(); URL.revokeObjectURL(url);
   showToast('Backup JSON téléchargé');
@@ -293,35 +298,175 @@ const sportLabel = (t) => (t === 'Renfo' ? 'Musculation' : t === 'Mobilité' ? '
 const hasPlan = () => typeof sessionPlan === 'function';
 const getCheckin = (ds) => (typeof checkins !== 'undefined' ? checkins[ds] : null);
 
-// ---------- SPIRITUEL (ex-Accueil) ----------
+// ---------- SPIRITUEL ----------
+// prayer_detail : { asr: 'ontime' | 'late' }, clé absente = non renseigné.
+// prayers (lu par v_daily_summary) : 5 = les cinq renseignées ; 5 ou 0 sans détail complet = saisie d'avant la v11, conservée telle quelle.
+const PRAYERS = [['fajr', 'Fajr'], ['dhuhr', 'Dhuhr'], ['asr', 'Asr'], ['maghrib', 'Maghrib'], ['isha', 'Isha']];
+const PRAYER_STATES = {
+  ontime: { label: 'À l’heure', mark: '✓', cls: 'bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/50' },
+  late: { label: 'Plus tard', mark: '↻', cls: 'bg-sky-500/15 text-sky-500 ring-1 ring-sky-500/50' },
+};
+const SURAHS = `Al-Fatihah|الفاتحة;Al-Baqarah|البقرة;Ali 'Imran|آل عمران;An-Nisa|النساء;Al-Ma'idah|المائدة;Al-An'am|الأنعام;Al-A'raf|الأعراف;Al-Anfal|الأنفال;At-Tawbah|التوبة;Yunus|يونس;Hud|هود;Yusuf|يوسف;Ar-Ra'd|الرعد;Ibrahim|إبراهيم;Al-Hijr|الحجر;An-Nahl|النحل;Al-Isra|الإسراء;Al-Kahf|الكهف;Maryam|مريم;Taha|طه;Al-Anbya|الأنبياء;Al-Hajj|الحج;Al-Mu'minun|المؤمنون;An-Nur|النور;Al-Furqan|الفرقان;Ash-Shu'ara|الشعراء;An-Naml|النمل;Al-Qasas|القصص;Al-'Ankabut|العنكبوت;Ar-Rum|الروم;Luqman|لقمان;As-Sajdah|السجدة;Al-Ahzab|الأحزاب;Saba|سبإ;Fatir|فاطر;Ya-Sin|يس;As-Saffat|الصافات;Sad|ص;Az-Zumar|الزمر;Ghafir|غافر;Fussilat|فصلت;Ash-Shuraa|الشورى;Az-Zukhruf|الزخرف;Ad-Dukhan|الدخان;Al-Jathiyah|الجاثية;Al-Ahqaf|الأحقاف;Muhammad|محمد;Al-Fath|الفتح;Al-Hujurat|الحجرات;Qaf|ق;Adh-Dhariyat|الذاريات;At-Tur|الطور;An-Najm|النجم;Al-Qamar|القمر;Ar-Rahman|الرحمن;Al-Waqi'ah|الواقعة;Al-Hadid|الحديد;Al-Mujadila|المجادلة;Al-Hashr|الحشر;Al-Mumtahanah|الممتحنة;As-Saf|الصف;Al-Jumu'ah|الجمعة;Al-Munafiqun|المنافقون;At-Taghabun|التغابن;At-Talaq|الطلاق;At-Tahrim|التحريم;Al-Mulk|الملك;Al-Qalam|القلم;Al-Haqqah|الحاقة;Al-Ma'arij|المعارج;Nuh|نوح;Al-Jinn|الجن;Al-Muzzammil|المزمل;Al-Muddaththir|المدثر;Al-Qiyamah|القيامة;Al-Insan|الإنسان;Al-Mursalat|المرسلات;An-Naba|النبإ;An-Nazi'at|النازعات;'Abasa|عبس;At-Takwir|التكوير;Al-Infitar|الانفطار;Al-Mutaffifin|المطففين;Al-Inshiqaq|الانشقاق;Al-Buruj|البروج;At-Tariq|الطارق;Al-A'la|الأعلى;Al-Ghashiyah|الغاشية;Al-Fajr|الفجر;Al-Balad|البلد;Ash-Shams|الشمس;Al-Layl|الليل;Ad-Duhaa|الضحى;Ash-Sharh|الشرح;At-Tin|التين;Al-'Alaq|العلق;Al-Qadr|القدر;Al-Bayyinah|البينة;Az-Zalzalah|الزلزلة;Al-'Adiyat|العاديات;Al-Qari'ah|القارعة;At-Takathur|التكاثر;Al-'Asr|العصر;Al-Humazah|الهمزة;Al-Fil|الفيل;Quraysh|قريش;Al-Ma'un|الماعون;Al-Kawthar|الكوثر;Al-Kafirun|الكافرون;An-Nasr|النصر;Al-Masad|المسد;Al-Ikhlas|الإخلاص;Al-Falaq|الفلق;An-Nas|الناس`.split(';').map((s) => s.split('|'));
+const surahName = (n) => (SURAHS[n - 1] ? SURAHS[n - 1][0] : '');
+const quranStopText = (raw) => `${surahName(raw.quran_surah)}${raw.quran_ayah ? `, verset ${raw.quran_ayah}` : ''}`;
+
+let spiritQueue = Promise.resolve(); // enregistrements rapides, l'un après l'autre
+let pendingPrayers = null; // { ds, detail } : dernier état touché, pas encore confirmé par la base
+let intentionDraft = null; // { monday, text } : texte en cours de saisie
+
+function prayerDetail(raw) {
+  const d = raw?.prayer_detail || {}; const out = {};
+  PRAYERS.forEach(([k]) => { if (PRAYER_STATES[d[k]]) out[k] = d[k]; });
+  return out;
+}
+const prayerCount = (detail) => Object.keys(detail).length;
+const dayPrayers = (ds) => (pendingPrayers?.ds === ds ? pendingPrayers.detail : prayerDetail(dailyLogs[ds]?.raw));
+// Ancienne saisie globale (5 ou 0), sinon null
+function legacyPrayers(raw) { return (raw?.prayers === 5 || raw?.prayers === 0) && prayerCount(prayerDetail(raw)) < 5 ? raw.prayers : null; }
+const legacyPrayersText = (v) => (v === 5 ? '5/5, sans détail' : v === 0 ? 'Pas toutes, sans détail' : '');
+function prayerFields(prevRaw, detail) {
+  return { prayers: prayerCount(detail) === 5 ? 5 : legacyPrayers(prevRaw), prayer_detail: prayerCount(detail) ? detail : null };
+}
+// Un toucher : à l'heure, puis plus tard, puis non renseigné
+function nextPrayers(detail, key) {
+  const out = { ...detail };
+  if (!out[key]) out[key] = 'ontime'; else if (out[key] === 'ontime') out[key] = 'late'; else delete out[key];
+  return out;
+}
+function prayerButtons(detail, onTap) {
+  return `<div class="grid grid-cols-5 gap-1.5">${PRAYERS.map(([k, l]) => { const st = PRAYER_STATES[detail[k]];
+    return `<button type="button" data-prayer="${k}" onclick="${onTap(k)}" aria-label="${l} : ${st ? st.label : 'non renseigné'}" class="min-w-0 min-h-[72px] px-0.5 rounded-xl flex flex-col items-center justify-center text-xs ${st ? st.cls : 'surface-subtle text-theme-secondary'}">
+      <span class="font-semibold">${l}</span><span class="text-base leading-6" aria-hidden="true">${st ? st.mark : '·'}</span><span class="text-xs whitespace-nowrap tracking-tight">${st ? st.label : '—'}</span></button>`; }).join('')}</div>
+    <p class="text-xs text-theme-muted mt-2">Touche : à l’heure. Encore : plus tard. Encore : effacer.</p>`;
+}
+
+// Modifie quelques clés de la journée à partir de la ligne actuelle en base, sans toucher au reste
+async function patchDayNotes(ds, change) {
+  const { data, error } = await sb.from('daily_logs').select('log_date, calories_kcal, notes').eq('user_id', currentUser.id).eq('log_date', ds).maybeSingle();
+  if (error) throw error;
+  const meta = parseNotesMeta(data?.notes); change(meta);
+  if (!meta.targetsSnapshot) meta.targetsSnapshot = { ...targets };
+  const row = { log_date: ds, calories_kcal: data?.calories_kcal ?? null, notes: JSON.stringify(meta) };
+  const { error: wErr } = await sb.from('daily_logs').upsert({ user_id: currentUser.id, ...row }, { onConflict: 'user_id,log_date' });
+  if (wErr) throw wErr;
+  applyLogRow(row);
+}
+function spiritBlocked() {
+  if (!currentUser) return true;
+  if (loadErrors.daily) { showToast('Journal non chargé : enregistrement bloqué pour ne rien écraser. Réessaie.'); return true; }
+  return false;
+}
+function tapPrayer(ds, key) {
+  if (spiritBlocked()) return;
+  const mine = pendingPrayers = { ds, detail: nextPrayers(dayPrayers(ds), key) };
+  clearDraft(ds, 'd-prayers');
+  paintPrayers(ds, key);
+  spiritQueue = spiritQueue.then(async () => {
+    if (pendingPrayers !== mine) return; // un toucher plus récent enregistrera l'état complet
+    try {
+      await patchDayNotes(ds, (m) => Object.assign(m, prayerFields(m, mine.detail)));
+      if (pendingPrayers !== mine) return;
+      pendingPrayers = null;
+      if (currentView === 'daily') refresh(); else paintPrayers(ds);
+    } catch (err) {
+      if (pendingPrayers === mine) pendingPrayers = null;
+      showToast(`Prière non enregistrée : ${esc(err.message)}`); await syncFromSupabase();
+    }
+  });
+}
+function paintPrayers(ds, focusKey) {
+  const t = document.getElementById('spirit-today'), w = document.getElementById('spirit-week'), m = document.getElementById('spirit-message');
+  if (!t || !w) return;
+  t.innerHTML = spiritTodayHtml(ds); w.innerHTML = spiritWeekHtml(); if (m) m.textContent = spiritMessage();
+  if (focusKey) t.querySelector(`[data-prayer="${focusKey}"]`)?.focus({ preventScroll: true });
+}
+function saveWeekIntention(e, monday) {
+  e.preventDefault(); if (spiritBlocked()) return;
+  const text = document.getElementById('week-intention').value.trim();
+  spiritQueue = spiritQueue.then(async () => {
+    try {
+      await patchDayNotes(monday, (m) => { if (text) m.week_intention = text; else delete m.week_intention; });
+      intentionDraft = null; showToast(text ? 'Intention de la semaine enregistrée' : 'Intention retirée'); refresh();
+    } catch (err) { showToast(`Intention non enregistrée : ${esc(err.message)}`); }
+  });
+}
+
+// Encourage la reprise, ne compte jamais les jours manqués
+function spiritMessage() {
+  const today = todayISO(); const filled = (d) => prayerCount(dayPrayers(d)) > 0 || legacyPrayers(dailyLogs[d]?.raw) !== null;
+  if (filled(today)) return 'C’est noté. Continue à ton rythme, une prière après l’autre.';
+  const last = Object.keys(dailyLogs).filter((d) => d < today && filled(d)).sort().pop();
+  if (last && last < fAdd(today, -1)) return 'Content de te retrouver. On reprend simplement avec la prochaine prière. Pas besoin de compléter les jours passés dans l’app.';
+  return 'Les actes les plus aimés d’Allah sont les plus réguliers, même peu nombreux. (Sens rapporté, al-Bukhari et Muslim)';
+}
+function spiritTodayHtml(ds) {
+  const legacy = legacyPrayers(dailyLogs[ds]?.raw);
+  return `${prayerButtons(dayPrayers(ds), (k) => `tapPrayer('${ds}', '${k}')`)}${legacy !== null ? `<p class="text-xs text-theme-secondary mt-1">Déjà saisi : ${legacyPrayersText(legacy)}.</p>` : ''}`;
+}
+function spiritWeekHtml() {
+  const today = todayISO(), monday = weekStart(today); const late = {}; let cells = '';
+  const at = (row, col) => `style="grid-row:${row};grid-column:${col}"`;
+  [...PRAYERS.map(([, l]) => l), 'Adhkar'].forEach((l, i) => { cells += `<span ${at(i + 2, 1)} class="text-xs text-theme-secondary self-center">${l}</span>`; });
+  for (let i = 0; i < 7; i++) {
+    const ds = fAdd(monday, i), col = i + 2, future = ds > today, raw = dailyLogs[ds]?.raw, detail = dayPrayers(ds), legacy = legacyPrayers(raw);
+    cells += `<button type="button" ${at(1, col)} ${future ? 'disabled' : `onclick="openDailyForDate('${ds}')"`} aria-label="Ouvrir ${dayLabel(ds)}" class="min-h-[44px] rounded-xl text-xs font-semibold ${ds === today ? 'text-emerald-500 ring-2 ring-emerald-500' : future ? 'text-theme-muted opacity-50' : 'surface-subtle text-theme-primary'}">${['L', 'M', 'M', 'J', 'V', 'S', 'D'][i]}</button>`;
+    if (legacy !== null && !prayerCount(detail)) {
+      cells += `<span style="grid-row:2 / span 5;grid-column:${col};writing-mode:vertical-rl" class="rounded-lg surface-subtle text-xs text-theme-secondary flex items-center justify-center">${legacy === 5 ? '5/5' : 'Pas toutes'}</span>`;
+    } else PRAYERS.forEach(([k, l], r) => {
+      const st = PRAYER_STATES[detail[k]]; if (detail[k] === 'late') late[l] = (late[l] || 0) + 1;
+      cells += `<span ${at(r + 2, col)} role="img" aria-label="${l}, ${dayLabel(ds)} : ${st ? st.label : 'non renseigné'}" class="h-8 rounded-lg flex items-center justify-center text-sm font-semibold ${st ? st.cls : 'text-theme-muted'}">${st ? st.mark : future ? '' : '·'}</span>`;
+    });
+    cells += `<span ${at(7, col)} role="img" aria-label="Adhkar, ${dayLabel(ds)} : ${raw?.adhkar ? 'fait' : 'non renseigné'}" class="h-8 rounded-lg flex items-center justify-center text-sm font-semibold ${raw?.adhkar ? 'bg-violet-500/15 text-violet-500' : 'text-theme-muted'}">${raw?.adhkar ? '✓' : future ? '' : '·'}</span>`;
+  }
+  const top = Object.entries(late).sort((a, b) => b[1] - a[1])[0];
+  return `<div class="grid gap-1" style="grid-template-columns:3.6rem repeat(7,minmax(0,1fr))">${cells}</div>
+    <p class="text-xs text-theme-muted mt-3">✓ à l’heure · ↻ plus tard · point : non renseigné</p>
+    ${top && top[1] >= 2 ? `<p class="text-sm text-theme-primary mt-2">${top[0]} demande un coup de pouce cette semaine : prévois un rappel avant l’heure.</p>` : ''}`;
+}
+const lastQuranStop = (before) => Object.keys(dailyLogs).filter((d) => d < before && surahName(dailyLogs[d].raw.quran_surah)).sort().pop() || null;
+
 function renderSpirit(container) {
   const today = todayISO(); const monday = weekStart(today);
   const h = dailyHadiths[hadithIndex % (dailyHadiths.length || 1)];
   const counter = dailyHadiths.length ? `${hadithIndex + 1}/${dailyHadiths.length}` : '0/10';
-  let prayerDays = 0, readMin = 0, adhkarDays = 0, strip = '';
-  for (let i = 0; i < 7; i++) {
-    const ds = fAdd(monday, i); const raw = dailyLogs[ds]?.raw || {}; const future = ds > today;
-    if (raw.prayers === 5) prayerDays++;
-    readMin += Number(raw.reading || 0); if (raw.adhkar) adhkarDays++;
-    const cls = raw.prayers === 5 ? 'btn-primary' : raw.prayers === 0 ? 'bg-amber-500/15 text-amber-500' : future ? 'surface-subtle text-theme-muted opacity-50' : 'surface-subtle text-theme-muted';
-    strip += `<button type="button" ${future ? 'disabled' : `onclick="openDailyForDate('${ds}')"`} class="flex flex-col items-center gap-1" aria-label="${dayLabel(ds)}">
-      <span class="text-[10px] text-theme-muted">${['L', 'M', 'M', 'J', 'V', 'S', 'D'][i]}</span>
-      <span class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold ${cls} ${ds === today ? 'ring-2 ring-emerald-500' : ''}">${raw.prayers === 5 ? '✓' : raw.prayers === 0 ? '·' : ''}</span>
-      ${raw.adhkar ? '<span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span>' : '<span class="w-1.5 h-1.5"></span>'}</button>`;
-  }
-  let streak = 0; for (let d = dailyLogs[today]?.raw?.prayers === 5 ? today : fAdd(today, -1); dailyLogs[d]?.raw?.prayers === 5; d = fAdd(d, -1)) streak++;
+  let readMin = 0;
+  for (let i = 0; i < 7; i++) readMin += Number(dailyLogs[fAdd(monday, i)]?.raw?.reading || 0);
   const readGoal = targets.readingWeekly || 70; const readPct = Math.min(100, Math.round((readMin / readGoal) * 100));
+  const stop = lastQuranStop(fAdd(today, 1)); const stopRaw = stop ? dailyLogs[stop].raw : null;
+  const verses = Object.keys(dailyLogs).filter((d) => dailyLogs[d].raw.quran_verse).sort().reverse().slice(0, 3)
+    .map((d) => `<button type="button" onclick="openDailyForDate('${d}')" class="w-full text-left surface-subtle rounded-2xl p-3.5"><span class="block text-xs text-theme-muted capitalize">${dayLabel(d)}</span><span dir="auto" class="block font-arabic text-lg text-theme-primary">${esc(dailyLogs[d].raw.quran_verse)}</span></button>`).join('');
+  const intention = intentionDraft?.monday === monday ? intentionDraft.text : weekIntentions[monday] || '';
   const grat = Object.keys(dailyLogs).sort().reverse().filter((d) => dailyLogs[d].gratitude).slice(0, 6)
     .map((d) => `<button type="button" onclick="openDailyForDate('${d}')" class="w-full text-left surface-subtle rounded-2xl p-3.5"><div class="text-[11px] text-theme-muted capitalize">${dayLabel(d)}</div><div class="text-sm text-theme-primary italic mt-0.5">« ${esc(dailyLogs[d].gratitude)} »</div></button>`).join('')
     || '<p class="text-xs text-theme-muted">Aucune gratitude notée pour l’instant.</p>';
-  const kpi = (l, v, s) => `<div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">${l}</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${v}</div><div class="text-xs text-theme-secondary mt-1">${s}</div></div>`;
   container.innerHTML = `
   <div class="space-y-5 sm:space-y-6 fade-in">
     <section class="hero rounded-3xl p-6 sm:p-8">
       <div class="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       <h1 class="text-3xl sm:text-5xl font-bold text-white mt-2 leading-tight">Le cœur aussi<br class="sm:hidden"> s’entraîne.</h1>
-      <p class="text-sm sm:text-base text-white/85 mt-3 max-w-xl">Mission spirituelle à venir. En attendant : constance dans les prières, la lecture et le dhikr.</p>
+      <p id="spirit-message" class="text-sm sm:text-base text-white/85 mt-3 max-w-xl">${spiritMessage()}</p>
     </section>
+    ${loadBanner()}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+      <section class="surface rounded-3xl p-5 sm:p-6 space-y-3">
+        <div class="flex items-center justify-between gap-2"><h2 class="font-semibold text-theme-primary">Prières d’aujourd’hui</h2><span class="text-xs text-theme-muted">Enregistré au toucher</span></div>
+        <div id="spirit-today">${spiritTodayHtml(today)}</div>
+      </section>
+      <form onsubmit="saveWeekIntention(event, '${monday}')" class="surface rounded-3xl p-5 sm:p-6 space-y-3">
+        <h2 class="font-semibold text-theme-primary"><label for="week-intention">Mon intention de la semaine</label></h2>
+        <input type="text" id="week-intention" maxlength="140" dir="auto" value="${esc(intention)}" placeholder="Une seule, petite et tenable" oninput="intentionDraft={monday:'${monday}',text:this.value}" class="w-full px-3.5 min-h-[44px] rounded-xl surface-subtle text-theme-primary text-sm"/>
+        <button type="submit" class="w-full min-h-[44px] rounded-full surface-subtle text-sm font-semibold text-theme-primary ring-1 ring-emerald-500/40">Enregistrer l’intention</button>
+      </form>
+      <section class="surface rounded-3xl p-5 sm:p-6 space-y-3"><h2 class="font-semibold text-theme-primary">Ma semaine</h2><div id="spirit-week">${spiritWeekHtml()}</div></section>
+      <section class="surface rounded-3xl p-5 sm:p-6 space-y-4">
+        <h2 class="font-semibold text-theme-primary">Coran</h2>
+        ${stopRaw ? `<div><div class="text-xs text-theme-muted">Tu t’es arrêté le ${dayLabel(stop)}</div><div class="flex items-center justify-between gap-3"><span class="text-base font-semibold text-theme-primary">${esc(quranStopText(stopRaw))}</span><span dir="rtl" class="font-arabic text-xl text-theme-primary">${SURAHS[stopRaw.quran_surah - 1][1]}</span></div></div>`
+          : '<p class="text-sm text-theme-secondary">Note où tu t’arrêtes après ta lecture : tu le retrouveras ici.</p>'}
+        <div><div class="flex justify-between text-xs text-theme-secondary"><span>Lecture de la semaine</span><span>${readMin} / ${readGoal} min</span></div><div class="h-1.5 rounded-full bg-black/5 dark:bg-white/10 mt-1 overflow-hidden"><div class="h-full btn-primary" style="width:${readPct}%"></div></div></div>
+        ${verses ? `<div class="space-y-2"><div class="text-xs text-theme-muted">Versets retenus</div>${verses}</div>` : ''}
+        <button type="button" onclick="openSpiritEntry('${today}')" class="w-full min-h-[44px] rounded-full btn-primary text-sm font-semibold">Noter ma lecture</button>
+      </section>
+    </div>
     <div class="surface rounded-3xl p-6 sm:p-8">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
         <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500"><i data-lucide="sparkles" class="w-3 h-3"></i><span dir="rtl" class="font-arabic text-xs leading-none">حديث اليوم</span><span>· ${counter}</span></span>
@@ -336,22 +481,12 @@ function renderSpirit(container) {
         <span class="text-theme-secondary font-medium">${h?.topic || 'Tirage quotidien'}</span><span dir="rtl" class="font-arabic text-sm text-theme-muted">${h?.source || ''}</span>
       </div>
     </div>
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      ${kpi('Prières 5/5', `${prayerDays}<span class="text-sm text-theme-muted font-medium"> / 7</span>`, 'cette semaine')}
-      ${kpi('Série prières', `${streak}<span class="text-sm text-theme-muted font-medium"> j</span>`, 'jours consécutifs 5/5')}
-      ${kpi('Lecture', `${readMin}<span class="text-sm text-theme-muted font-medium"> min</span>`, `${readPct}% de ${readGoal} min / sem.`)}
-      ${kpi('Adhkar', `${adhkarDays}<span class="text-sm text-theme-muted font-medium"> / 7</span>`, 'jours cette semaine')}
-    </div>
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
-      <div class="lg:col-span-5 surface rounded-3xl p-5 sm:p-6 space-y-4">
-        <div class="flex items-center justify-between"><h2 class="font-semibold text-theme-primary">Ma semaine</h2><span class="text-[11px] text-theme-muted">✓ 5/5 · point violet = adhkar</span></div>
-        <div class="flex justify-between">${strip}</div>
-        <div><div class="flex justify-between text-[11px] text-theme-secondary"><span>Lecture hebdo</span><span>${readMin} / ${readGoal} min</span></div><div class="h-1.5 rounded-full bg-black/5 dark:bg-white/10 mt-1 overflow-hidden"><div class="h-full btn-primary" style="width:${readPct}%"></div></div></div>
-        <button type="button" onclick="openDailyForDate('${today}')" class="w-full py-3 rounded-full btn-primary text-sm font-semibold">Saisir ma journée</button>
-      </div>
-      <div class="lg:col-span-7 surface rounded-3xl p-5 sm:p-6 space-y-2.5"><h2 class="font-semibold text-theme-primary mb-1">Journal de gratitude</h2>${grat}</div>
-    </div>
+    <div class="surface rounded-3xl p-5 sm:p-6 space-y-2.5"><h2 class="font-semibold text-theme-primary mb-1">Journal de gratitude</h2>${grat}</div>
   </div>`;
+}
+function openSpiritEntry(ds) {
+  openDailyForDate(ds);
+  setTimeout(() => document.getElementById('spirit-entry')?.scrollIntoView({ block: 'start' }), 50);
 }
 
 // ---------- HISTORIQUE ----------
@@ -419,6 +554,12 @@ function renderAgenda(container) {
 }
 function drawerRow(l, v) { return `<div class="flex justify-between gap-3 py-1.5"><span class="text-theme-secondary">${l}</span><span class="font-medium text-theme-primary text-right">${v}</span></div>`; }
 function drawerBlock(t, c, inner) { return `<section class="space-y-2"><div class="text-[11px] font-semibold uppercase tracking-wider ${c}">${t}</div><div class="surface-subtle rounded-2xl p-4 text-sm divide-y divide-black/5 dark:divide-white/5">${inner}</div></section>`; }
+function prayerDrawerRows(ds) {
+  const detail = dayPrayers(ds), legacy = legacyPrayers(dailyLogs[ds]?.raw);
+  const old = legacy !== null ? drawerRow('Prières', legacyPrayersText(legacy)) : '';
+  if (!prayerCount(detail)) return old || drawerRow('Prières', 'Non renseigné');
+  return old + PRAYERS.map(([k, l]) => { const st = PRAYER_STATES[detail[k]]; return drawerRow(l, st ? `${st.mark} ${st.label}` : 'Non renseigné'); }).join('');
+}
 function openDayDrawer(ds) {
   document.getElementById('drawer-date-title').textContent = new Date(ds + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const f = dayFlags(ds); const today = todayISO(); const raw = f.log?.raw || {};
@@ -426,6 +567,8 @@ function openDayDrawer(ds) {
   const periods = specialPeriods.filter((p) => p.start_date <= ds && p.end_date >= ds);
   let html = ds <= today ? `<button type="button" onclick="openDailyForDate('${ds}')" class="w-full py-3 rounded-full btn-primary text-sm font-semibold">Éditer cette journée</button>` : '';
   let empty = true;
+  const intention = weekIntentions[weekStart(ds)];
+  if (intention) html += drawerBlock('Intention de la semaine', 'text-amber-500', `<div dir="auto" class="text-theme-primary">${esc(intention)}</div>`);
   if (periods.length) html += drawerBlock('Période', 'text-amber-500', periods.map((p) => drawerRow(p.title, `${formatShortDateFR(p.start_date)} → ${formatShortDateFR(p.end_date)}`)).join(''));
   if (f.plan && !f.plan.rest) html += drawerBlock('Plan du jour', 'text-emerald-500', f.plan.items.map((i) => drawerRow(esc(i.label), i.done ? '<span class="text-emerald-500">✓ Fait</span>' : ds < today ? '<span class="text-rose-400">Manqué</span>' : 'À faire')).join(''));
   if (f.sport.length) {
@@ -442,7 +585,7 @@ function openDayDrawer(ds) {
   if (f.log) {
     empty = false; const s = f.log.targetsSnapshot || targets;
     html += drawerBlock('Nutrition', 'text-emerald-500', drawerRow('Calories', `${v(raw.kcal)} / ${kcalTarget(ds)} kcal ${f.kcalOk ? '✓' : ''}`) + drawerRow('Protéines', `${v(raw.protein)} / ${s.protein} g`) + drawerRow('Glucides', v(raw.carbs, ' g')) + drawerRow('Lipides', v(raw.fat, ' g')) + drawerRow('Eau', v(raw.water, ' L')));
-    html += drawerBlock('Spirituel', 'text-amber-500', drawerRow('Prières', raw.prayers === 5 ? '5 / 5 ✓' : raw.prayers === 0 ? 'Pas toutes' : '—') + drawerRow('Lecture', v(raw.reading, ' min')) + drawerRow('Adhkar', raw.adhkar ? 'Fait' : '—') + (f.log.gratitude ? `<div class="pt-2 text-xs italic text-theme-secondary">« ${esc(f.log.gratitude)} »</div>` : ''));
+    html += drawerBlock('Spirituel', 'text-amber-500', prayerDrawerRows(ds) + drawerRow('Lecture', v(raw.reading, ' min')) + (surahName(raw.quran_surah) ? drawerRow('Coran, arrêt', esc(quranStopText(raw))) : '') + (raw.quran_verse ? drawerRow('Verset retenu', `<span dir="auto" class="font-arabic">${esc(raw.quran_verse)}</span>`) : '') + drawerRow('Adhkar', raw.adhkar ? 'Fait' : '—') + (f.log.gratitude ? `<div class="pt-2 text-xs italic text-theme-secondary">« ${esc(f.log.gratitude)} »</div>` : ''));
   }
   if (f.weigh) { empty = false; html += drawerBlock('Pesée hebdo', 'text-sky-500', BODY_METRICS.map((m) => drawerRow(m.label, `${f.weigh[m.key] || '—'} ${m.unit}`)).join('')); }
   if (empty) html += '<div class="surface-subtle rounded-2xl p-5 text-sm text-theme-muted text-center">Rien de loggé ce jour.</div>';
@@ -478,7 +621,8 @@ function renderDaily(container) {
   const plan = hasPlan() ? sessionPlan(ds) : [];
   const inp = 'w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm';
   const fld = (id, l, v, step = '1', cls = '', extra = '') => `<div class="${cls}"><label for="${id}" class="block text-xs text-theme-secondary mb-1.5">${l}</label><input type="number" inputmode="decimal" step="${step}" min="0" id="${id}" value="${valOrEmpty(v)}" class="${inp}" ${extra}/></div>`;
-  const prayersRaw = raw.prayers === 5 ? 5 : raw.prayers === 0 ? 0 : null;
+  const legacyP = legacyPrayers(raw); const intention = weekIntentions[weekStart(ds)];
+  const prevStop = lastQuranStop(ds); const prevSurah = prevStop ? dailyLogs[prevStop].raw.quran_surah : '';
   // Pesée hebdomadaire
   const wk = weighInOfWeek(ds); const isWeighDay = new Date(ds + 'T12:00:00').getDay() === Number(targets.weighDay);
   const weighOpen = !wk && isWeighDay;
@@ -530,10 +674,19 @@ function renderDaily(container) {
           <button type="button" onclick="addWorkoutFromDaily()" class="w-full py-2.5 rounded-full surface-subtle text-sm font-semibold text-theme-primary ring-1 ring-emerald-500/40">+ Ajouter cette séance</button>
         </div>`)}
       ${dailyBlock('moon-star', 'text-amber-500', 'Suivi spirituel', '',
-        `<div class="space-y-2">
-          <div class="flex justify-between text-xs"><span class="text-theme-secondary">Prières du jour</span><span id="prayer-label" class="font-semibold"></span></div>
-          <div class="grid grid-cols-2 gap-2.5"><button type="button" onclick="setPrayers(5)" id="btn-p-5" class="py-2.5 rounded-xl text-xs font-semibold"></button><button type="button" onclick="setPrayers(0)" id="btn-p-0" class="py-2.5 rounded-xl text-xs font-semibold"></button></div>
-          <input type="hidden" id="d-prayers" value="${prayersRaw ?? ''}"/>
+        `<div id="spirit-entry" class="space-y-2 scroll-mt-24">
+          ${intention ? `<p class="text-sm text-theme-primary">Intention de la semaine : <span dir="auto">${esc(intention)}</span></p>` : ''}
+          <div class="flex items-center justify-between gap-2 text-xs"><span class="text-theme-secondary">Prières du jour${legacyP !== null ? ` · déjà saisi : ${legacyPrayersText(legacyP)}` : ''}</span><button type="button" onclick="setDailyPrayers(Object.fromEntries(PRAYERS.map(([k]) => [k, 'ontime'])))" class="shrink-0 px-3 min-h-[44px] rounded-full surface-subtle text-xs font-semibold text-theme-primary">Les 5 à l’heure</button></div>
+          <div id="daily-prayers"></div>
+          <input type="hidden" id="d-prayers"/>
+        </div>
+        <div class="space-y-2">
+          <p class="text-xs text-theme-secondary">Coran : où je me suis arrêté${prevStop ? `<br>Dernier arrêt : ${esc(quranStopText(dailyLogs[prevStop].raw))} (${dayLabel(prevStop)})` : ''}</p>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="col-span-2"><label for="d-surah" class="block text-xs text-theme-secondary mb-1.5">Sourate</label><select id="d-surah" class="${inp}"><option value="">Non renseigné</option>${SURAHS.map(([l, ar], i) => `<option value="${i + 1}" ${raw.quran_surah === i + 1 ? 'selected' : ''}>${i + 1}. ${l} · ${ar}</option>`).join('')}</select></div>
+            ${fld('d-ayah', 'Verset', raw.quran_ayah, '1', '', `max="286" oninput="suggestSurah('${prevSurah}')"`)}
+          </div>
+          <div><label for="d-verse" class="block text-xs text-theme-secondary mb-1.5">Verset retenu (texte, sens ou référence)</label><input type="text" id="d-verse" dir="auto" value="${esc(raw.quran_verse)}" class="${inp}"/></div>
         </div>
         <div class="grid grid-cols-2 gap-3">${fld('d-reading', 'Lecture / Coran (min)', raw.reading)}
           <div class="flex items-end"><label class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl surface-subtle cursor-pointer"><span class="text-theme-primary text-xs font-medium">Adhkar</span><input type="checkbox" id="d-adhkar" ${raw.adhkar ? 'checked' : ''} class="accent-emerald-500 w-4 h-4"/></label></div></div>
@@ -549,21 +702,24 @@ function renderDaily(container) {
       </div>
     </form>
   </div>`;
-  setPrayers(prayersRaw, true);
+  setDailyPrayers(dayPrayers(ds), true);
   bindDailyDraft(ds);
 }
-function setPrayers(v, init = false) {
+function setDailyPrayers(detail, init = false) {
   const el = document.getElementById('d-prayers'); if (!el) return;
-  if (!init && el.value !== '' && Number(el.value) === v) v = null; // re-clic = non renseigné
-  el.value = v ?? '';
+  el.value = JSON.stringify(detail);
   if (!init) setDraft(selectedDailyDate || todayISO(), 'd-prayers', el.value);
-  const l = document.getElementById('prayer-label');
-  l.textContent = v === 5 ? '5 / 5 accomplies' : v === 0 ? 'Pas toutes' : 'Non renseigné';
-  l.className = `font-semibold ${v === 5 ? 'text-emerald-500' : v === 0 ? 'text-amber-500' : 'text-theme-muted'}`;
-  const off = 'surface-subtle text-theme-muted';
-  const b5 = document.getElementById('btn-p-5'), b0 = document.getElementById('btn-p-0');
-  b5.className = `py-2.5 rounded-xl text-xs font-semibold transition ${v === 5 ? 'bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/50' : off}`; b5.textContent = '5 / 5 accomplies';
-  b0.className = `py-2.5 rounded-xl text-xs font-semibold transition ${v === 0 ? 'bg-amber-500/15 text-amber-500 ring-1 ring-amber-500/40' : off}`; b0.textContent = 'Pas toutes';
+  document.getElementById('daily-prayers').innerHTML = prayerButtons(detail, (k) => `tapDailyPrayer('${k}')`);
+}
+function tapDailyPrayer(key) {
+  setDailyPrayers(nextPrayers(JSON.parse(document.getElementById('d-prayers').value), key));
+  document.querySelector(`#daily-prayers [data-prayer="${key}"]`).focus({ preventScroll: true });
+}
+// Verset saisi sans sourate : on propose celle du dernier arrêt, visible et modifiable
+function suggestSurah(last) {
+  const sel = document.getElementById('d-surah');
+  if (!last || sel.value || !document.getElementById('d-ayah').value) return;
+  sel.value = last; setDraft(selectedDailyDate || todayISO(), 'd-surah', sel.value);
 }
 function workoutPayload(force) {
   const duration = readNum('w-duration', true), km = readNum('w-km'), comment = (document.getElementById('w-comment')?.value || '').trim();
@@ -596,20 +752,24 @@ async function addWorkoutFromDaily() {
 async function saveDailyForm(e) {
   e.preventDefault(); if (!currentUser || savingDaily) return;
   if (loadErrors.daily) { showToast('Journal non chargé : enregistrement bloqué pour ne rien écraser. Réessaie.'); return; }
+  if (readNum('d-ayah', true) && !document.getElementById('d-surah').value) { showToast('Choisis la sourate du verset où tu t’es arrêté.'); return; }
   savingDaily = true;
-  try { await persistDailyForm(); } finally { savingDaily = false; }
+  try { await spiritQueue; await persistDailyForm(); } finally { savingDaily = false; }
 }
 async function persistDailyForm() {
   const ds = selectedDailyDate || todayISO(); const prev = dailyLogs[ds] || {};
-  const pr = document.getElementById('d-prayers').value;
+  const { kcal: _kcal, ...kept } = prev.raw || {}; // garde les clés que ce formulaire ne connaît pas
   const meta = {
+    ...kept,
     protein: readNum('d-protein'), carbs: readNum('d-carbs'), fat: readNum('d-fat'), water: readNum('d-water'),
-    prayers: pr === '' ? null : Number(pr), reading: readNum('d-reading', true),
+    ...prayerFields(prev.raw, JSON.parse(document.getElementById('d-prayers').value)), reading: readNum('d-reading', true),
+    quran_surah: readNum('d-surah', true), quran_ayah: readNum('d-ayah', true) || null, quran_verse: document.getElementById('d-verse').value.trim(),
     adhkar: document.getElementById('d-adhkar').checked, gratitude: document.getElementById('d-gratitude').value.trim(),
     targetsSnapshot: prev.targetsSnapshot || { ...targets },
   };
   const kcal = readNum('d-kcal', true);
   const dailyTouched = Boolean(prev.raw) || kcal != null || Object.entries(meta).some(([k, v]) => k !== 'targetsSnapshot' && v !== null && v !== '' && v !== false);
+  if (weekIntentions[ds]) meta.week_intention = weekIntentions[ds];
   const ci = { rhr: readNum('c-rhr-d', true), sleep_min: readNum('c-sleep-d', true), sleep_score: readNum('c-score-d', true), itb_pain: readNum('c-pain-d', true), notes: document.getElementById('c-notes-d').value.trim() || null };
   const ciTouched = Boolean(getCheckin(ds)) || Object.values(ci).some((v) => v !== null);
   const errors = []; let saved = 0;
