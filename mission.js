@@ -6,14 +6,18 @@
 const MISSION = {
   start: '2026-12-28',
   startKg: 105.9,
+  milestoneKg: 93,
+  goalKg: 89.5,
+  // Environ 0,5 kg/sem. en moyenne, plus lent en montagne et pendant le Ramadan
   path: [
-    ['2026-12-28', 105.9], ['2027-01-06', 104.5], ['2027-01-16', 104.5],
-    ['2027-02-07', 100.5], ['2027-03-10', 99.2], ['2027-06-05', 91.0], ['2027-06-30', 89.0],
+    ['2026-12-28', 105.9], ['2027-01-06', 104.9], ['2027-01-16', 104.5],
+    ['2027-02-07', 102.7], ['2027-03-10', 101.5], ['2027-06-05', 94.2], ['2027-06-30', 93.0], ['2027-09-05', 89.5],
   ],
   events: [
     { label: 'Semi Valencia — sub 2h00', date: '2027-10-24' },
     { label: '10 km — sub 53 (bonus)', date: '2027-06-05' },
-    { label: 'Objectif 89 kg', date: '2027-06-30' },
+    { label: 'Palier 93 kg', date: '2027-06-30' },
+    { label: 'Objectif 89–90 kg', date: '2027-09-05' },
   ],
   phases: [
     { id: 'travel', label: 'Voyage & montagne — maintien', from: '2027-01-07', to: '2027-01-16' },
@@ -108,6 +112,13 @@ function dayStatus(ds) {
 }
 function proteinOk(ds) { const l = dailyLogs[ds]; return Boolean(l && l.protein >= 160); }
 
+// Récompense le plan respecté (repos compris), pas les séances en plus
+function trainingXP(ds, today) {
+  const done = workouts.filter((w) => w.date === ds); const st = dayStatus(ds);
+  if (!st.planned) return done.length ? 25 : 0;
+  if (st.rest) return ds < today && !done.some((w) => w.type !== 'Mobilité') ? 15 : 0;
+  return st.items.filter((i) => i.done).length * 25;
+}
 function computeXP() {
   let xp = 0; const today = todayISO();
   for (let d = mDate(MISSION.start); mIso(d) <= today; d = new Date(d.getTime() + 86400000)) {
@@ -115,7 +126,7 @@ function computeXP() {
     if (info.logged) xp += 10;
     if (info.kcalOk) xp += 15;
     if (proteinOk(ds)) xp += 10;
-    xp += workouts.filter((w) => w.date === ds).length * 25;
+    xp += trainingXP(ds, today);
     if (bodyComp.some((b) => b.date === ds)) xp += 20; // pesée hebdo
     if (checkins[ds]) xp += 5;
   }
@@ -137,7 +148,7 @@ function computeBadges(streak) {
   const goodNights = Object.values(checkins).filter((c) => c.sleep_score >= 80).length;
   return [
     { label: 'Sous 104 kg', ok: minW < 104 }, { label: 'Sous 100 kg', ok: minW < 100 },
-    { label: 'Sous 95 kg', ok: minW < 95 }, { label: '89 kg', ok: minW <= 89 },
+    { label: 'Sous 95 kg', ok: minW < 95 }, { label: 'Palier 93 kg', ok: minW <= MISSION.milestoneKg }, { label: 'Objectif 89–90 kg', ok: minW <= MISSION.goalKg },
     { label: '4 pesées hebdo', ok: since.length >= 4 }, { label: '12 pesées hebdo', ok: since.length >= 12 },
     { label: 'Série 7 jours', ok: streak >= 7 }, { label: 'Série 30 jours', ok: streak >= 30 },
     { label: '10 séances muscu', ok: renfo >= 10 }, { label: '25 séances muscu', ok: renfo >= 25 },
@@ -147,11 +158,14 @@ function computeBadges(streak) {
 function coachAlerts() {
   const alerts = []; const today = todayISO();
   const keys = Object.keys(checkins).sort().slice(-3);
-  const last = checkins[keys[keys.length - 1]];
-  if (keys.length === 3 && keys.every((k) => checkins[k].rhr >= 61)) alerts.push('FC repos > 61 bpm depuis 3 jours → semaine allégée.');
-  if (last && last.itb_pain > 3) alerts.push('Douleur ITB > 3/10 → vélo/elliptique 48 h, pas de course.');
-  if (last && last.sleep_min && last.sleep_min < 390) alerts.push(`Sommeil ${fmtSleep(last.sleep_min)} (< 6h30) → pas de séance qualité aujourd’hui.`);
-  if (last && last.sleep_score != null && last.sleep_score < 60) alerts.push(`Score de sommeil Circular ${last.sleep_score}/100 → séance facile ou repos actif.`);
+  const lastKey = keys[keys.length - 1];
+  const age = lastKey ? mDays(lastKey, today) : 99; // un relevé ancien ne décrit pas l'état du jour
+  const last = age <= 1 ? checkins[lastKey] : null;
+  const consecutive = keys.length === 3 && age <= 1 && mDays(keys[0], keys[2]) === 2;
+  if (consecutive && keys.every((k) => checkins[k].rhr >= 61)) alerts.push('FC repos ≥ 61 bpm depuis 3 jours → semaine allégée.');
+  if (last && last.itb_pain >= 3) alerts.push('Douleur ITB ≥ 3/10 → vélo/elliptique 48 h, pas de course.');
+  if (last && age === 0 && last.sleep_min && last.sleep_min < 390) alerts.push(`Sommeil ${fmtSleep(last.sleep_min)} (< 6h30) → pas de séance qualité aujourd’hui.`);
+  if (last && age === 0 && last.sleep_score != null && last.sleep_score < 60) alerts.push(`Score de sommeil Circular ${last.sleep_score}/100 → séance facile ou repos actif.`);
   let lowProt = 0;
   for (let i = 1; i <= 7; i++) {
     const ds = mIso(new Date(mDate(today).getTime() - i * 86400000));
@@ -159,7 +173,7 @@ function coachAlerts() {
   }
   if (lowProt >= 3) alerts.push(`Protéines < 160 g sur ${lowProt} des 7 derniers jours.`);
   const lw = lastWeighIn(today); const pw = previousWeighIn(lw);
-  if (lw && pw && mDays(pw.date, lw.date) <= 10 && pw.weight - lw.weight > 1 && missionPhase(today).id !== 'travel') alerts.push(`Perte de ${(pw.weight - lw.weight).toFixed(1)} kg en une semaine → envisager +150 kcal si fatigue.`);
+  if (lw && pw && mDays(lw.date, today) <= 7 && mDays(pw.date, lw.date) <= 10 && pw.weight - lw.weight > 1 && missionPhase(today).id !== 'travel') alerts.push(`Perte de ${(pw.weight - lw.weight).toFixed(1)} kg en une semaine → envisager +150 kcal si fatigue.`);
   if (typeof weighInOfWeek === 'function' && !weighInOfWeek(today) && mDate(today).getDay() === 0) alerts.push('Pesée de la semaine non faite — dernier jour pour la saisir.');
   return alerts;
 }
@@ -172,6 +186,37 @@ async function loadCheckins() {
   checkinsAvailable = true; checkinsError = '';
   checkins = {};
   (data || []).forEach((r) => { checkins[r.check_date] = r; });
+}
+
+// ---------- Validation rapide d'une séance prévue ----------
+window.quickEditing = null;
+let quickSaving = false;
+function openQuickDone(id) { window.quickEditing = window.quickEditing === id ? null : id; refresh(); }
+function quickDoneForm(i) {
+  const inp = 'w-full mt-1 px-3 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm';
+  return `<form onsubmit="saveQuickDone(event, '${i.id}')" class="space-y-3 px-1">
+    <p class="text-xs text-theme-secondary">Prérempli avec le prévu : corrige avec ce que tu as vraiment fait.</p>
+    <div class="grid grid-cols-3 gap-2">
+      <div><label for="qd-min" class="text-xs text-theme-secondary">Durée (min)</label><input type="number" inputmode="numeric" min="1" max="600" required id="qd-min" value="${i.duration ?? ''}" class="${inp}"/></div>
+      <div><label for="qd-km" class="text-xs text-theme-secondary">Km</label><input type="number" inputmode="decimal" min="0" max="100" step="0.01" id="qd-km" value="${i.type === 'Course' ? i.km ?? '' : ''}" class="${inp}"/></div>
+      <div><label for="qd-feel" class="text-xs text-theme-secondary">Ressenti</label><select id="qd-feel" class="${inp}">${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${n === 4 ? 'selected' : ''}>${n}/5</option>`).join('')}</select></div>
+    </div>
+    <button type="submit" class="w-full min-h-[44px] rounded-full btn-primary text-sm font-semibold">Séance faite</button></form>`;
+}
+async function saveQuickDone(e, id) {
+  e.preventDefault(); if (!currentUser || quickSaving) return;
+  const item = sessionPlan(todayISO()).find((p) => p.id === id); if (!item) return;
+  quickSaving = true;
+  try {
+    const { error } = await sb.from('workout_sessions').insert({
+      user_id: currentUser.id, session_date: item.date,
+      sport_type: item.type === 'Course' ? 'run' : item.type === 'Renfo' ? 'strength' : 'other',
+      feeling: parseInt(document.getElementById('qd-feel').value, 10), comment: item.title || null,
+      duration_min: readNum('qd-min', true), distance_km: readNum('qd-km') || null,
+    });
+    if (error) { showToast(`Erreur séance : ${esc(error.message)}`); return; }
+    window.quickEditing = null; showToast('Séance validée'); await syncFromSupabase();
+  } finally { quickSaving = false; }
 }
 
 // ---------- View ----------
@@ -187,7 +232,7 @@ function renderMission(container) {
   const target = plannedWeight(today);
   const gap = lw ? lw.weight - plannedWeight(lw.date) : null;
   const lost = lw ? MISSION.startKg - lw.weight : 0;
-  const pctGoal = Math.max(0, Math.min(100, Math.round((lost / (MISSION.startKg - 89)) * 100)));
+  const pctGoal = Math.max(0, Math.min(100, Math.round((lost / (MISSION.startKg - MISSION.goalKg)) * 100)));
   const xpPct = xp.next ? Math.round(((xp.xp - xp.floor) / (xp.next[0] - xp.floor)) * 100) : 100;
   const ci = checkins[today] || {};
   const wkDone = typeof weighInOfWeek === 'function' ? weighInOfWeek(today) : null;
@@ -214,27 +259,28 @@ function renderMission(container) {
         <div class="text-[10px] text-white/70 mt-1">${xp.next ? `${xp.next[0] - xp.xp} XP → ${xp.next[1]}` : 'Rang maximal'}</div>
       </div>
     </section>
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Dernière pesée</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${lw ? lw.weight.toFixed(1) : '—'}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs mt-1 ${gap != null && gap <= 0 ? 'text-emerald-500' : 'text-amber-500'}">${!lw ? 'Aucune pesée' : `${gap <= 0 ? `En avance de ${Math.abs(gap).toFixed(1)} kg` : `${gap.toFixed(1)} kg derrière le plan`}${pw ? ` · ${(lw.weight - pw.weight > 0 ? '+' : '') + (lw.weight - pw.weight).toFixed(1)} kg` : ''}`}</div></div>
-      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Cible du jour</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${target.toFixed(1)}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs text-theme-secondary mt-1">${pctGoal}% vers 89 kg</div></div>
-      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Pesée de la semaine</div><div class="text-2xl sm:text-3xl font-bold mt-1 ${wkDone ? 'text-emerald-500' : 'text-amber-500'}">${wkDone ? '✓' : 'À faire'}</div><div class="text-xs text-theme-secondary mt-1">Série de suivi : ${streak} j</div></div>
-      <button type="button" onclick="openDailyForDate('${today}')" class="surface rounded-2xl p-4 sm:p-5 text-left"><div class="text-xs text-theme-muted">Sommeil</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${ci.sleep_min ? fmtSleep(ci.sleep_min) : '—'}</div><div class="text-xs text-theme-secondary mt-1">${ci.sleep_score != null ? `Score Circular ${ci.sleep_score}/100` : 'À saisir dans Quotidien'}</div></button>
-    </div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
       <div class="lg:col-span-5 surface rounded-3xl p-5 sm:p-6 space-y-4">
-        <div class="flex items-center justify-between"><h2 class="font-semibold text-theme-primary">Mission du jour</h2><span class="text-[11px] text-theme-muted">Z2 : ${MISSION.hr.z2}</span></div>
+        <div class="flex items-center justify-between"><h2 class="font-semibold text-theme-primary">Mission du jour</h2><span class="text-[11px] text-theme-muted">Z2 : ${MISSION.hr.z2}${today < '2027-02-01' ? ` · ${MISSION.hr.z2note}` : ''}</span></div>
         ${status.rest ? '<p class="text-sm text-theme-secondary">Jour de repos. Mobilité 10 min, sommeil et protéines.</p>'
           : status.items.map((i) => `<div class="surface-subtle rounded-2xl p-4 flex items-center justify-between gap-3">
-              <div class="min-w-0"><div class="text-sm font-semibold text-theme-primary">${i.label}</div><div class="text-xs text-theme-muted">${i.when}</div></div>
+              <div class="min-w-0"><div class="text-sm font-semibold text-theme-primary">${esc(i.label)}</div><div class="text-xs text-theme-muted">${i.when}</div></div>
               ${i.done ? '<span class="shrink-0 text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">Fait</span>'
-                : `<button type="button" onclick="openDailyForDate('${today}')" class="shrink-0 text-xs px-3.5 py-2 rounded-full btn-primary font-semibold">Valider</button>`}
-            </div>`).join('')}
+                : i.status === 'skipped' || i.status === 'moved' ? `<span class="shrink-0 text-xs text-theme-muted">${i.status === 'moved' ? 'Déplacé' : 'Sauté'}</span>`
+                : `<button type="button" onclick="${i.id ? `openQuickDone('${i.id}')` : `openDailyForDate('${today}')`}" class="shrink-0 text-xs px-4 min-h-[44px] rounded-full btn-primary font-semibold">Valider</button>`}
+            </div>${!i.done && i.id && window.quickEditing === i.id ? quickDoneForm(i) : ''}`).join('')}
         <div class="flex justify-between pt-2">${week}</div>
       </div>
       <div class="lg:col-span-7 surface rounded-3xl p-5 sm:p-6">
-        <div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h2 class="font-semibold text-theme-primary">Trajectoire vs plan</h2><span class="text-xs text-theme-muted">105,9 → 89 kg · 30/06 · pesées hebdo</span></div>
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-3"><h2 class="font-semibold text-theme-primary">Trajectoire vs plan</h2><span class="text-xs text-theme-muted">93 kg fin juin · 89–90 kg début septembre</span></div>
         <div class="h-56 sm:h-64"><canvas id="mission-chart"></canvas></div>
       </div>
+    </div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Dernière pesée</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${lw ? lw.weight.toFixed(1) : '—'}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs mt-1 ${gap != null && gap <= 0 ? 'text-emerald-500' : 'text-amber-500'}">${!lw ? 'Aucune pesée' : `${gap <= 0 ? `En avance de ${Math.abs(gap).toFixed(1)} kg` : `${gap.toFixed(1)} kg derrière le plan`}${pw ? ` · ${(lw.weight - pw.weight > 0 ? '+' : '') + (lw.weight - pw.weight).toFixed(1)} kg` : ''}`}</div></div>
+      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Cible du jour</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${target.toFixed(1)}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs text-theme-secondary mt-1">${pctGoal}% vers 89–90 kg</div></div>
+      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Pesée de la semaine</div><div class="text-2xl sm:text-3xl font-bold mt-1 ${wkDone ? 'text-emerald-500' : 'text-amber-500'}">${wkDone ? '✓' : 'À faire'}</div><div class="text-xs text-theme-secondary mt-1">Série de suivi : ${streak} j</div></div>
+      <button type="button" onclick="openDailyForDate('${today}')" class="surface rounded-2xl p-4 sm:p-5 text-left"><div class="text-xs text-theme-muted">Sommeil</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${ci.sleep_min ? fmtSleep(ci.sleep_min) : '—'}</div><div class="text-xs text-theme-secondary mt-1">${ci.sleep_score != null ? `Score Circular ${ci.sleep_score}/100` : 'À saisir dans Quotidien'}</div></button>
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
       <div class="lg:col-span-5 space-y-5 sm:space-y-6">
@@ -246,7 +292,7 @@ function renderMission(container) {
         </div>
         <div class="surface rounded-3xl p-5 sm:p-6">
           <h2 class="font-semibold text-theme-primary mb-3">Compte à rebours</h2>
-          <div class="grid grid-cols-3 gap-2 sm:gap-3">
+          <div class="grid grid-cols-2 gap-2 sm:gap-3">
             ${MISSION.events.map((ev) => `<div class="surface-subtle rounded-2xl p-3 text-center"><div class="text-xl sm:text-2xl font-bold text-theme-primary">${Math.max(0, mDays(today, ev.date))}</div><div class="text-[10px] text-theme-muted">jours</div><div class="text-[11px] sm:text-xs text-theme-secondary mt-1 leading-snug">${ev.label}</div></div>`).join('')}
           </div>
         </div>
@@ -266,7 +312,7 @@ function drawMissionChart() {
   const ctx = document.getElementById('mission-chart');
   if (!ctx) return;
   const labels = [], plan = [], actual = [];
-  for (let d = mDate(MISSION.start); mIso(d) <= '2027-06-30'; d = new Date(d.getTime() + 86400000)) {
+  for (let d = mDate(MISSION.start); mIso(d) <= MISSION.path[MISSION.path.length - 1][0]; d = new Date(d.getTime() + 86400000)) {
     const ds = mIso(d);
     labels.push(ds.slice(8, 10) + '/' + ds.slice(5, 7));
     plan.push(+plannedWeight(ds).toFixed(2));
