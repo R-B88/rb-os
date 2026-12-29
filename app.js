@@ -1,5 +1,5 @@
 // =====================================================
-// FORGE — Hybrid Athlete OS v11
+// FORGE — Hybrid Athlete OS v12
 // Quotidien = point de saisie unique · pesée hebdomadaire · page Spirituel
 // =====================================================
 const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
@@ -11,7 +11,7 @@ const TARGETS_KEY = 'rb_os_targets_v3';
 const HADITH_LOOP_KEY = 'rb_os_hadiths_10_v2';
 
 // weighDay : 0 = dimanche … 1 = lundi … 6 = samedi
-const DEFAULT_TARGETS = { kcal: 2000, protein: 175, carbs: 175, fat: 67, water: 2.5, renfoWeekly: 2, courseWeekly: 3, monthlyKm: 60, weighDay: 1, readingWeekly: 70 };
+const DEFAULT_TARGETS = { kcal: 2000, protein: 175, carbs: 175, fat: 67, water: 2.5, renfoWeekly: 2, courseWeekly: 3, monthlyKm: 60, weighDay: 1, quranDaily: 5 };
 const DAY_NAMES = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 
 const BODY_METRICS = [
@@ -63,7 +63,7 @@ const KCAL_RULES = { minRatio: 0.8, trainingBonus: 200, tolerance: 100 };
 
 // Chargement : tant qu'une table n'a pas été lue, on n'écrit pas dessus (sinon on écraserait par du vide)
 const NOT_LOADED = 'chargement en cours';
-let loadErrors = { daily: NOT_LOADED, body: NOT_LOADED };
+let loadErrors = { daily: NOT_LOADED, body: NOT_LOADED, periods: NOT_LOADED };
 
 // Brouillons de Quotidien, par date : une re-création de la vue ne doit jamais effacer une saisie
 let dailyDrafts = {};
@@ -74,14 +74,16 @@ function clearDraft(ds, prefix = '') {
   Object.keys(dailyDrafts[ds]).forEach((k) => { if (k.startsWith(prefix)) delete dailyDrafts[ds][k]; });
   if (!Object.keys(dailyDrafts[ds]).length) delete dailyDrafts[ds];
 }
+function openFolds(el) { for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }
 function bindDailyDraft(ds) {
   const form = document.getElementById('daily-form'); if (!form) return;
+  form.addEventListener('invalid', (e) => openFolds(e.target), true); // un champ replié et invalide bloquerait l'envoi sans message
   Object.entries(dailyDrafts[ds] || {}).forEach(([k, v]) => {
     if (k === 'w-type') { const r = form.querySelector(`input[name="w-type"][value="${v}"]`); if (r) r.checked = true; return; }
     if (k === 'd-prayers') { setDailyPrayers(JSON.parse(v || '{}'), true); return; }
     const el = document.getElementById(k); if (!el) return;
     if (el.type === 'checkbox') el.checked = v; else el.value = v;
-    if (k.startsWith('q-')) { const d = el.closest('details'); if (d) d.open = true; }
+    openFolds(el);
     el.dispatchEvent(new Event('input'));
   });
   const capture = (e) => {
@@ -128,12 +130,12 @@ function isFuelDay(ds) {
     && (p.type === 'Course' || (p.type === 'Renfo' && /jambe|bas du corps/i.test(p.title || p.label || ''))));
 }
 function kcalTarget(ds) { return (dailyLogs[ds]?.targetsSnapshot?.kcal || targets.kcal) + (isFuelDay(ds) ? KCAL_RULES.trainingBonus : 0); }
-// 'none' | 'low' | 'ok' | 'over' — un apport trop bas n'est pas une réussite
+// 'none' | 'low' | 'ok' | 'over' | 'paused' — un apport trop bas n'est pas une réussite ; période spéciale : un écart n'est pas jugé
 function kcalStatus(ds) {
   const log = dailyLogs[ds]; if (!log || !(log.kcal > 0)) return 'none';
   const base = log.targetsSnapshot?.kcal || targets.kcal;
-  if (log.kcal < base * KCAL_RULES.minRatio) return 'low';
-  return log.kcal > kcalTarget(ds) + KCAL_RULES.tolerance ? 'over' : 'ok';
+  const status = log.kcal < base * KCAL_RULES.minRatio ? 'low' : log.kcal > kcalTarget(ds) + KCAL_RULES.tolerance ? 'over' : 'ok';
+  return status !== 'ok' && isNeutralDay(ds) ? 'paused' : status;
 }
 
 // Résumé du jour — utilisé par mission.js (XP). Les prières n'y entrent pas : pas de score de la foi.
@@ -214,7 +216,7 @@ async function loadDailyHadithLoop(force = false) {
   }
 }
 async function syncFromSupabase() {
-  if (!currentUser) { dailyLogs = {}; workouts = []; specialPeriods = []; bodyComp = []; weightGoals = []; dailyHadiths = []; dailyDrafts = {}; weekIntentions = {}; intentionDraft = null; loadErrors = { daily: NOT_LOADED, body: NOT_LOADED }; refresh(); return; }
+  if (!currentUser) { dailyLogs = {}; workouts = []; specialPeriods = []; bodyComp = []; weightGoals = []; dailyHadiths = []; dailyDrafts = {}; weekIntentions = {}; intentionDraft = null; periodForm = null; loadErrors = { daily: NOT_LOADED, body: NOT_LOADED, periods: NOT_LOADED }; refresh(); return; }
   const [mRes, lRes, pRes, gRes, wRes] = await Promise.all([
     sb.from('body_metrics').select('measured_on, weight_kg, bmi, body_fat_pct, visceral_fat, bmr_kcal, water_pct, protein_pct, muscle_kg').order('measured_on', { ascending: true }),
     sb.from('daily_logs').select('log_date, calories_kcal, notes').order('log_date', { ascending: false }),
@@ -222,7 +224,7 @@ async function syncFromSupabase() {
     sb.from('weight_goals').select('label, target_kg, is_final').order('target_kg', { ascending: false }),
     sb.from('workout_sessions').select('id, session_date, sport_type, feeling, comment, duration_min, distance_km, created_at').order('session_date', { ascending: false }).order('created_at', { ascending: false }),
   ]);
-  loadErrors = { daily: lRes.error ? `journal : ${lRes.error.message}` : '', body: mRes.error ? `pesées : ${mRes.error.message}` : '' };
+  loadErrors = { daily: lRes.error ? `journal : ${lRes.error.message}` : '', body: mRes.error ? `pesées : ${mRes.error.message}` : '', periods: pRes.error ? `périodes : ${pRes.error.message}` : '' };
   if (!mRes.error) {
     bodyComp = (mRes.data || []).map((r) => ({
       date: r.measured_on, weight: Number(r.weight_kg ?? 0), bmr: Number(r.bmr_kcal ?? 0), fat: Number(r.body_fat_pct ?? 0),
@@ -377,6 +379,7 @@ function tapPrayer(ds, key) {
 function paintPrayers(ds, focusKey) {
   const t = document.getElementById('spirit-today'), w = document.getElementById('spirit-week'), m = document.getElementById('spirit-message');
   if (!t || !w) return;
+  document.getElementById('spirit-goals').innerHTML = spiritGoalsHtml(ds);
   t.innerHTML = spiritTodayHtml(ds); w.innerHTML = spiritWeekHtml(); if (m) m.textContent = spiritMessage();
   if (focusKey) t.querySelector(`[data-prayer="${focusKey}"]`)?.focus({ preventScroll: true });
 }
@@ -388,6 +391,30 @@ function saveWeekIntention(e, monday) {
       await patchDayNotes(monday, (m) => { if (text) m.week_intention = text; else delete m.week_intention; });
       intentionDraft = null; showToast(text ? 'Intention de la semaine enregistrée' : 'Intention retirée'); refresh();
     } catch (err) { showToast(`Intention non enregistrée : ${esc(err.message)}`); }
+  });
+}
+
+// Objectifs fixés par Tariq le 29/12/2026 pour deux semaines. Ni score, ni XP, ni jours manqués comptés.
+const SPIRIT_GOALS = { reviewOn: '2027-01-12', nextQuranMin: 10 };
+function spiritGoalsHtml(ds) {
+  const asr = PRAYER_STATES[dayPrayers(ds).asr]; const goal = targets.quranDaily; const read = Number(dailyLogs[ds]?.raw?.reading || 0);
+  const stop = lastQuranStop(fAdd(ds, 1)); const chip = (t) => `<span class="shrink-0 text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">${t}</span>`;
+  const row = (t, sub, right) => `<div class="surface-subtle rounded-2xl p-4 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-sm font-semibold text-theme-primary">${t}</div><div class="text-xs text-theme-secondary mt-0.5">${sub}</div></div>${right}</div>`;
+  const review = ds >= SPIRIT_GOALS.reviewOn && goal < SPIRIT_GOALS.nextQuranMin;
+  return `${row('Asr à l’heure', 'Avant de partir t’entraîner, jamais après la séance.', asr ? chip(`${asr.mark} ${asr.label}`) : '')}
+    ${row(`Coran, ${goal} min en arabe`, `Juste après l’Asr, puis le sens d’un verset. ${stop ? `Reprends à ${esc(quranStopText(dailyLogs[stop].raw))}.` : 'Commence par Al-Fatihah, puis Al-Baqarah.'}`,
+      read > 0 ? chip(`✓ ${read} min`) : `<button type="button" onclick="markQuranRead('${ds}')" class="shrink-0 px-4 min-h-[44px] rounded-full btn-primary text-xs font-semibold">C’est lu</button>`)}
+    ${review ? `<div class="space-y-2"><p class="text-sm text-theme-primary">Les deux premières semaines sont passées. Si ${goal} min te semblent faciles, passe à ${SPIRIT_GOALS.nextQuranMin}. Sinon, garde ce rythme.</p><button type="button" onclick="raiseQuranGoal()" class="min-h-[44px] px-4 rounded-full surface-subtle text-sm font-semibold text-theme-primary">Passer à ${SPIRIT_GOALS.nextQuranMin} min</button></div>` : ''}
+    <p class="text-xs text-theme-muted">Un jour manqué ? Reprends où tu t’es arrêté, sans rattraper.</p>`;
+}
+function raiseQuranGoal() { targets.quranDaily = SPIRIT_GOALS.nextQuranMin; saveTargets(); showToast(`Objectif Coran : ${targets.quranDaily} min par jour`); refresh(); }
+function markQuranRead(ds) {
+  if (spiritBlocked()) return;
+  spiritQueue = spiritQueue.then(async () => {
+    try {
+      await patchDayNotes(ds, (m) => { if (!(m.reading > 0)) m.reading = targets.quranDaily; });
+      clearDraft(ds, 'd-reading'); showToast('Lecture notée'); refresh();
+    } catch (err) { showToast(`Lecture non enregistrée : ${esc(err.message)}`); }
   });
 }
 
@@ -431,7 +458,7 @@ function renderSpirit(container) {
   const counter = dailyHadiths.length ? `${hadithIndex + 1}/${dailyHadiths.length}` : '0/10';
   let readMin = 0;
   for (let i = 0; i < 7; i++) readMin += Number(dailyLogs[fAdd(monday, i)]?.raw?.reading || 0);
-  const readGoal = targets.readingWeekly || 70; const readPct = Math.min(100, Math.round((readMin / readGoal) * 100));
+  const readGoal = targets.quranDaily * 7; const readPct = Math.min(100, Math.round((readMin / readGoal) * 100));
   const stop = lastQuranStop(fAdd(today, 1)); const stopRaw = stop ? dailyLogs[stop].raw : null;
   const verses = Object.keys(dailyLogs).filter((d) => dailyLogs[d].raw.quran_verse).sort().reverse().slice(0, 3)
     .map((d) => `<button type="button" onclick="openDailyForDate('${d}')" class="w-full text-left surface-subtle rounded-2xl p-3.5"><span class="block text-xs text-theme-muted capitalize">${dayLabel(d)}</span><span dir="auto" class="block font-arabic text-lg text-theme-primary">${esc(dailyLogs[d].raw.quran_verse)}</span></button>`).join('');
@@ -448,6 +475,7 @@ function renderSpirit(container) {
     </section>
     ${loadBanner()}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+      <section class="surface rounded-3xl p-5 sm:p-6 space-y-3 lg:col-span-2"><h2 class="font-semibold text-theme-primary">Mes objectifs avec Tariq</h2><div id="spirit-goals" class="space-y-3">${spiritGoalsHtml(today)}</div></section>
       <section class="surface rounded-3xl p-5 sm:p-6 space-y-3">
         <div class="flex items-center justify-between gap-2"><h2 class="font-semibold text-theme-primary">Prières d’aujourd’hui</h2><span class="text-xs text-theme-muted">Enregistré au toucher</span></div>
         <div id="spirit-today">${spiritTodayHtml(today)}</div>
@@ -497,9 +525,9 @@ function closeDayDrawer() {
   document.getElementById('day-drawer').classList.add('translate-x-full');
 }
 function dayFlags(ds) {
-  const log = dailyLogs[ds]; const ks = kcalStatus(ds);
+  const log = dailyLogs[ds]; const ks = kcalStatus(ds); const periods = periodsOn(ds);
   return {
-    log, kcalOk: ks === 'ok', kcalOver: ks === 'over',
+    log, periods, neutral: periods.length > 0, kcalOk: ks === 'ok', kcalOver: ks === 'over',
     sport: workouts.filter((w) => w.date === ds), weigh: bodyComp.find((b) => b.date === ds), ci: getCheckin(ds),
     plan: hasPlan() && typeof MISSION !== 'undefined' && ds >= MISSION.start ? dayStatus(ds) : null,
   };
@@ -508,20 +536,20 @@ function renderAgenda(container) {
   const y = calendarMonth.getFullYear(), mo = calendarMonth.getMonth();
   const monthName = calendarMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
   const startW = (new Date(y, mo, 1).getDay() + 6) % 7, dim = new Date(y, mo + 1, 0).getDate(), today = todayISO();
-  let logged = 0, kOk = 0, sessions = 0, km = 0, planDays = 0, planDone = 0, cells = '';
+  let logged = 0, kDays = 0, kOk = 0, sessions = 0, km = 0, planDays = 0, planDone = 0, cells = '';
   for (let i = 0; i < startW; i++) cells += '<div></div>';
   for (let d = 1; d <= dim; d++) {
     const ds = `${y}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const f = dayFlags(ds), future = ds > today;
-    if (f.log) logged++; if (f.kcalOk) kOk++;
+    if (f.log) logged++; if (f.log && (!f.neutral || f.kcalOk)) kDays++; if (f.kcalOk) kOk++;
     sessions += f.sport.length; km += f.sport.reduce((s, w) => s + (w.km || 0), 0);
     let ring = '';
-    if (f.plan && !f.plan.rest && ds < today) { planDays++; if (f.plan.complete) { planDone++; ring = 'border-emerald-500/70'; } else ring = 'border-rose-400/60'; }
+    if (f.plan && !f.plan.rest && ds < today && (!f.neutral || f.plan.complete)) { planDays++; if (f.plan.complete) { planDone++; ring = 'border-emerald-500/70'; } else ring = 'border-rose-400/60'; }
     const dot = (cls) => `<span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${cls}"></span>`;
-    cells += `<button type="button" onclick="openDayDrawer('${ds}')" aria-label="Voir le ${d}" class="aspect-square sm:aspect-auto sm:h-24 rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 flex flex-col justify-between text-left transition surface-subtle border ${ring} ${future ? 'opacity-50' : ''} ${ds === today ? 'ring-2 ring-emerald-500' : ''}">
-      <span class="text-[11px] sm:text-sm font-semibold ${ds === today ? 'text-emerald-500' : 'text-theme-primary'}">${d}</span>
+    cells += `<button type="button" onclick="openDayDrawer('${ds}')" aria-label="Voir le ${d}${f.neutral ? `, ${periodMode(f.periods[0]).label}` : ''}" class="aspect-square sm:aspect-auto sm:h-24 rounded-xl sm:rounded-2xl p-1.5 sm:p-2.5 flex flex-col justify-between text-left transition surface-subtle border ${ring} ${future ? 'opacity-50' : ''} ${ds === today ? 'ring-2 ring-emerald-500' : ''}">
+      <span class="text-[11px] sm:text-sm font-semibold ${ds === today ? 'text-emerald-500' : 'text-theme-primary'} flex items-start justify-between">${d}${f.neutral ? `<i data-lucide="${periodMode(f.periods[0]).icon}" class="w-3 h-3 sm:w-4 sm:h-4 text-violet-500"></i>` : ''}</span>
       <div class="flex items-center gap-0.5 sm:gap-1 flex-wrap">
-        ${f.log ? dot(f.kcalOk ? 'bg-emerald-500' : f.kcalOver ? 'bg-rose-500' : 'bg-amber-400') : ''}${f.sport.length ? dot('bg-violet-500') : ''}${f.weigh ? dot('bg-sky-500') : ''}${f.ci ? dot('bg-zinc-400') : ''}
+        ${f.log && (!f.neutral || f.kcalOk) ? dot(f.kcalOk ? 'bg-emerald-500' : f.kcalOver ? 'bg-rose-500' : 'bg-amber-400') : ''}${f.sport.length ? dot('bg-violet-500') : ''}${f.weigh ? dot('bg-sky-500') : ''}${f.ci ? dot('bg-zinc-400') : ''}
       </div></button>`;
   }
   const adh = planDays ? Math.round((planDone / planDays) * 100) : null;
@@ -538,7 +566,7 @@ function renderAgenda(container) {
       </div>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      ${kpi('Jours loggés', logged)}${kpi('Calories OK', `${kOk}<span class="text-sm text-theme-muted font-medium"> / ${logged}</span>`)}
+      ${kpi('Jours loggés', logged)}${kpi('Calories OK', `${kOk}<span class="text-sm text-theme-muted font-medium"> / ${kDays}</span>`)}
       ${kpi(`Séances${km ? ` · ${km.toFixed(1)} km` : ''}`, sessions)}${kpi('Plan respecté', adh != null ? adh + '%' : '—')}
     </div>
     <div class="surface rounded-3xl p-3 sm:p-6">
@@ -548,7 +576,7 @@ function renderAgenda(container) {
       </div>
       <div class="grid grid-cols-7 gap-1 sm:gap-2 mb-1.5 text-center text-[10px] sm:text-[11px] font-medium text-theme-muted uppercase"><div>L</div><div>M</div><div>M</div><div>J</div><div>V</div><div>S</div><div>D</div></div>
       <div class="grid grid-cols-7 gap-1 sm:gap-2">${cells}</div>
-      <p class="text-[11px] text-theme-muted mt-3 px-1">Bordure orange : séances prévues faites · rouge : séance prévue manquée.</p>
+      <p class="text-[11px] text-theme-muted mt-3 px-1">Bordure orange : séances prévues faites · rouge : séance prévue manquée.${Object.values(PERIOD_MODES).map((m) => ` <span class="inline-flex items-center gap-1 ml-2"><i data-lucide="${m.icon}" class="w-3 h-3 text-violet-500"></i>${m.label}</span>`).join('')}</p>
     </div>
   </div>`;
 }
@@ -569,8 +597,8 @@ function openDayDrawer(ds) {
   let empty = true;
   const intention = weekIntentions[weekStart(ds)];
   if (intention) html += drawerBlock('Intention de la semaine', 'text-amber-500', `<div dir="auto" class="text-theme-primary">${esc(intention)}</div>`);
-  if (periods.length) html += drawerBlock('Période', 'text-amber-500', periods.map((p) => drawerRow(p.title, `${formatShortDateFR(p.start_date)} → ${formatShortDateFR(p.end_date)}`)).join(''));
-  if (f.plan && !f.plan.rest) html += drawerBlock('Plan du jour', 'text-emerald-500', f.plan.items.map((i) => drawerRow(esc(i.label), i.done ? '<span class="text-emerald-500">✓ Fait</span>' : ds < today ? '<span class="text-rose-400">Manqué</span>' : 'À faire')).join(''));
+  if (periods.length) html += drawerBlock('Période', 'text-amber-500', periods.map((p) => drawerRow(esc(p.title), periodRange(p))).join(''));
+  if (f.plan && !f.plan.rest) html += drawerBlock('Plan du jour', 'text-emerald-500', f.plan.items.map((i) => drawerRow(esc(i.label), i.done ? '<span class="text-emerald-500">✓ Fait</span>' : ds >= today ? 'À faire' : f.neutral ? 'Non faite' : '<span class="text-rose-400">Manqué</span>')).join(''));
   if (f.sport.length) {
     empty = false;
     html += drawerBlock('Sport', 'text-violet-500', f.sport.map((w) => `<div class="py-2">
@@ -621,13 +649,19 @@ function renderDaily(container) {
   const plan = hasPlan() ? sessionPlan(ds) : [];
   const inp = 'w-full px-3.5 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm';
   const fld = (id, l, v, step = '1', cls = '', extra = '') => `<div class="${cls}"><label for="${id}" class="block text-xs text-theme-secondary mb-1.5">${l}</label><input type="number" inputmode="decimal" step="${step}" min="0" id="${id}" value="${valOrEmpty(v)}" class="${inp}" ${extra}/></div>`;
+  const kcalFld = fld('d-kcal', 'Calories (kcal)', raw.kcal, '1', 'col-span-2'), proteinFld = fld('d-protein', 'Protéines (g)', raw.protein), waterFld = fld('d-water', 'Eau (L)', raw.water, '0.1');
+  const macroFlds = fld('d-carbs', 'Glucides (g)', raw.carbs) + fld('d-fat', 'Lipides (g)', raw.fat);
   const legacyP = legacyPrayers(raw); const intention = weekIntentions[weekStart(ds)];
   const prevStop = lastQuranStop(ds); const prevSurah = prevStop ? dailyLogs[prevStop].raw.quran_surah : '';
   // Pesée hebdomadaire
   const wk = weighInOfWeek(ds); const isWeighDay = new Date(ds + 'T12:00:00').getDay() === Number(targets.weighDay);
-  const weighOpen = !wk && isWeighDay;
+  const paused = weighPaused(ds); const weighOpen = !wk && isWeighDay && !paused;
+  // Période spéciale : les blocs non suivis sont repliés, jamais retirés (le formulaire enregistre tous les champs)
+  const mode = periodsOn(ds).length ? periodMode(periodsOn(ds)[0]) : null; const fasting = mode === PERIOD_MODES.fast; const folded = [];
+  const useful = (id, name, html) => { if (!mode || mode.show.includes(id)) return html; folded.push([name, html]); return ''; };
   const weighStatus = wk
     ? `<span class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">✓ ${dayLabel(wk.date)} · ${wk.weight} kg</span>`
+    : paused ? `<span class="text-xs px-2.5 py-1 rounded-full surface-subtle text-theme-secondary font-semibold">En pause jusqu’au ${dayLabel(fAdd(nextWeighDate(ds), -1))}</span>`
     : `<span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 font-semibold">À faire · ${DAY_NAMES[targets.weighDay]}</span>`;
   const planHtml = plan.length
     ? `<div class="flex flex-wrap gap-2">${plan.map((p) => { const done = daySessions.some((w) => w.type === p.type); return `<span class="text-[11px] px-2.5 py-1 rounded-full ${done ? 'bg-emerald-500/15 text-emerald-500 font-semibold' : 'surface-subtle text-theme-secondary'}">${done ? '✓ ' : ''}${p.label} · ${p.when}</span>`; }).join('')}</div>`
@@ -649,6 +683,8 @@ function renderDaily(container) {
       </div>
     </div>
     ${loadBanner()}
+    ${periodBanner(ds)}
+    ${periodForm ? periodPanel() : `<button type="button" onclick="openPeriodForm()" class="w-full sm:w-auto min-h-[44px] px-5 rounded-full surface-subtle text-sm font-semibold text-theme-primary inline-flex items-center justify-center gap-2"><i data-lucide="calendar-range" class="w-4 h-4"></i> Période spéciale</button>`}
     <form id="daily-form" onsubmit="saveDailyForm(event)" class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
       ${dailyBlock('moon', 'text-sky-500', 'Sommeil & récupération', '<span class="text-[11px] text-theme-muted">Circular · le matin</span>',
         `<div class="grid grid-cols-2 gap-3">
@@ -658,9 +694,11 @@ function renderDaily(container) {
           ${fld('c-pain-d', 'Gêne ITB (0–10)', ci.itb_pain, '1', '', 'max="10"')}
           <div class="col-span-2"><label for="c-notes-d" class="block text-xs text-theme-secondary mb-1.5">Note récup (énergie, contexte…)</label><input type="text" id="c-notes-d" value="${esc(ci.notes)}" class="${inp}"/></div>
         </div>`)}
-      ${dailyBlock('utensils', 'text-emerald-500', 'Nutrition & eau', `<span class="text-[11px] text-theme-muted">Cible ${kcalTarget(ds)} kcal</span>`,
-        `<div class="grid grid-cols-2 gap-3">${fld('d-kcal', 'Calories (kcal)', raw.kcal, '1', 'col-span-2')}<p class="col-span-2 text-xs text-theme-secondary">Protéines : cible ${snap.protein} g · validé dès 160 g</p>${fld('d-protein', 'Protéines (g)', raw.protein)}${fld('d-carbs', 'Glucides (g)', raw.carbs)}${fld('d-fat', 'Lipides (g)', raw.fat)}${fld('d-water', 'Eau (L)', raw.water, '0.1')}</div>`)}
-      ${dailyBlock('activity', 'text-violet-500', 'Sport', `<span class="text-[11px] text-theme-muted">${daySessions.length} séance(s)</span>`,
+      ${useful('nutrition', 'nutrition', dailyBlock('utensils', 'text-emerald-500', 'Nutrition & eau', mode ? '<span class="text-xs text-theme-muted">Facultatif</span>' : `<span class="text-[11px] text-theme-muted">Cible ${kcalTarget(ds)} kcal</span>`,
+        fasting ? `<div class="grid grid-cols-2 gap-3">${proteinFld}${waterFld}</div>
+          <details><summary class="cursor-pointer min-h-[44px] flex items-center text-sm font-semibold text-theme-primary list-none">Calories, glucides, lipides ›</summary><div class="grid grid-cols-2 gap-3 mt-2">${kcalFld}${macroFlds}</div></details>`
+        : `<div class="grid grid-cols-2 gap-3">${kcalFld}<p class="col-span-2 text-xs text-theme-secondary">Protéines : cible ${snap.protein} g · validé dès 160 g</p>${proteinFld}${macroFlds}${waterFld}</div>`))}
+      ${useful('sport', 'sport', dailyBlock('activity', 'text-violet-500', 'Sport', `<span class="text-[11px] text-theme-muted">${daySessions.length} séance(s)</span>`,
         `<div class="space-y-2"><div class="text-[11px] uppercase tracking-wider text-theme-muted font-medium">Plan du jour</div>${planHtml}</div>
         ${sessionsHtml ? `<div class="space-y-2">${sessionsHtml}</div>` : ''}
         <div class="space-y-3 pt-1">
@@ -672,7 +710,7 @@ function renderDaily(container) {
           <div><label for="w-feeling" class="text-xs text-theme-secondary">Ressenti <span id="w-feel-val" class="text-emerald-500 font-semibold">4/5</span></label><input type="range" min="1" max="5" value="4" id="w-feeling" oninput="document.getElementById('w-feel-val').textContent=this.value+'/5'" class="w-full accent-emerald-500 mt-2"/></div>
           <div><label for="w-comment" class="block text-xs text-theme-secondary mb-1.5">Commentaire</label><input type="text" id="w-comment" class="${inp}"/></div>
           <button type="button" onclick="addWorkoutFromDaily()" class="w-full py-2.5 rounded-full surface-subtle text-sm font-semibold text-theme-primary ring-1 ring-emerald-500/40">+ Ajouter cette séance</button>
-        </div>`)}
+        </div>`))}
       ${dailyBlock('moon-star', 'text-amber-500', 'Suivi spirituel', '',
         `<div id="spirit-entry" class="space-y-2 scroll-mt-24">
           ${intention ? `<p class="text-sm text-theme-primary">Intention de la semaine : <span dir="auto">${esc(intention)}</span></p>` : ''}
@@ -691,12 +729,13 @@ function renderDaily(container) {
         <div class="grid grid-cols-2 gap-3">${fld('d-reading', 'Lecture / Coran (min)', raw.reading)}
           <div class="flex items-end"><label class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl surface-subtle cursor-pointer"><span class="text-theme-primary text-xs font-medium">Adhkar</span><input type="checkbox" id="d-adhkar" ${raw.adhkar ? 'checked' : ''} class="accent-emerald-500 w-4 h-4"/></label></div></div>
         <div><label for="d-gratitude" class="block text-xs text-theme-secondary mb-1.5">Gratitude / note du jour</label><input type="text" id="d-gratitude" value="${esc(raw.gratitude)}" class="${inp}"/></div>`)}
-      ${dailyBlock('scale', 'text-sky-500', 'Pesée hebdomadaire', weighStatus,
+      ${useful('weigh', 'pesée', dailyBlock('scale', 'text-sky-500', 'Pesée hebdomadaire', weighStatus,
         `<p class="text-xs text-theme-secondary">Une seule pesée par semaine (lundi → dimanche), idéalement le ${DAY_NAMES[targets.weighDay]} matin à jeun.${wk && wk.date !== ds ? ' Enregistrer ici remplacera celle de la semaine.' : ''}</p>
         <details ${weighOpen ? 'open' : ''} class="group"><summary class="cursor-pointer text-xs font-semibold text-emerald-500 list-none">${wk ? 'Modifier / remplacer la pesée' : 'Saisir la pesée'} ›</summary>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">${weighFields('q-', wk && wk.date === ds ? wk : null)}</div>
           <button type="button" onclick="saveWeighIn('q-', '${ds}')" class="mt-3 w-full sm:w-auto px-5 py-2.5 rounded-full surface-subtle text-sm font-semibold text-theme-primary ring-1 ring-sky-500/40">Enregistrer la pesée du ${formatShortDateFR(ds)}</button>
-        </details>`, 'lg:col-span-2')}
+        </details>`, 'lg:col-span-2'))}
+      ${folded.length ? `<details id="daily-folded" class="lg:col-span-2"><summary class="surface rounded-2xl px-5 min-h-[52px] flex items-center justify-between gap-2 cursor-pointer list-none text-sm font-semibold text-theme-primary"><span>Autres champs, facultatifs : ${folded.map(([n]) => n).join(', ')}</span><span aria-hidden="true">›</span></summary><div class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 mt-5">${folded.map(([, h]) => h).join('')}</div></details>` : ''}
       <div class="lg:col-span-2 sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-4 z-20 flex justify-end">
         <button type="submit" class="w-full sm:w-auto px-7 py-3 rounded-full btn-primary text-sm font-semibold shadow-xl">Enregistrer le ${formatShortDateFR(ds)}</button>
       </div>
@@ -896,7 +935,7 @@ function renderBody(container) {
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
       <div><h1 class="text-2xl sm:text-3xl font-bold text-theme-primary">Poids & composition</h1><p class="text-sm text-theme-secondary mt-0.5">1 pesée par semaine · historique et 2 mois de projection</p></div>
       <div class="flex flex-wrap items-center gap-2">
-        ${wk ? `<span class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">Semaine faite · ${dayLabel(wk.date)}</span>` : `<span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 font-semibold">Pesée de la semaine à faire</span>`}
+        ${wk ? `<span class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">Semaine faite · ${dayLabel(wk.date)}</span>` : weighPaused(today) ? `<span class="text-xs px-2.5 py-1 rounded-full surface-subtle text-theme-secondary font-semibold">Pesée en pause, reprise le ${dayLabel(nextWeighDate(today))}</span>` : `<span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 font-semibold">Pesée de la semaine à faire</span>`}
         <button type="button" onclick="document.getElementById('weighin-form-wrap').classList.toggle('hidden')" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full btn-primary text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4"></i> ${wk ? 'Remplacer' : 'Pesée hebdo'}</button>
       </div>
     </div>
@@ -980,7 +1019,7 @@ function renderSettings(container) {
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         ${f('s-kcal', 'Calories', targets.kcal)}${f('s-protein', 'Protéines (g)', targets.protein)}${f('s-carbs', 'Glucides (g)', targets.carbs)}${f('s-fat', 'Lipides (g)', targets.fat)}
         ${f('s-water', 'Eau (L)', targets.water, '0.1')}${f('s-renfo', 'Muscu / sem.', targets.renfoWeekly)}${f('s-course', 'Course / sem.', targets.courseWeekly)}${f('s-km', 'Km / mois', targets.monthlyKm)}
-        ${f('s-read', 'Lecture / sem. (min)', targets.readingWeekly)}
+        ${f('s-read', 'Coran / jour (min)', targets.quranDaily)}
         <div><label for="s-weighday" class="text-xs text-theme-secondary">Jour de pesée</label><select id="s-weighday" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<option value="${d}" ${Number(targets.weighDay) === d ? 'selected' : ''}>${DAY_NAMES[d]}</option>`).join('')}</select></div>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-theme">
@@ -995,7 +1034,7 @@ function saveSettingsForm(e) {
   const i = (id, d) => { const n = parseInt(document.getElementById(id).value, 10); return Number.isFinite(n) && n >= 0 ? n : d; };
   targets = { kcal: i('s-kcal', 2000), protein: i('s-protein', 175), carbs: i('s-carbs', 175), fat: i('s-fat', 67),
     water: parseFloat(document.getElementById('s-water').value) || 2.5, renfoWeekly: i('s-renfo', 2), courseWeekly: i('s-course', 3), monthlyKm: i('s-km', 60),
-    readingWeekly: i('s-read', 70), weighDay: Number(document.getElementById('s-weighday').value) };
+    quranDaily: i('s-read', 5) || 5, weighDay: Number(document.getElementById('s-weighday').value) };
   saveTargets(); showToast('Cibles enregistrées');
 }
 
