@@ -1,5 +1,5 @@
 // =====================================================
-// FORGE — Module PÉRIODES v12
+// FORGE — Module PÉRIODES v13
 // Périodes spéciales (table special_periods) : un mode différent, pas un échec.
 // À charger APRÈS app.js et AVANT mission.js.
 // Ajouter un mode = ajouter une entrée ici. Une catégorie sans mode est seulement affichée, sans effet sur les règles.
@@ -42,11 +42,10 @@ function periodsOn(ds) {
 }
 const isNeutralDay = (ds) => periodsOn(ds).length > 0;
 const isAwayDay = (ds) => periodsOn(ds).some((p) => periodMode(p).away);
-// Pesée en pause : pendant la période, puis 3 jours après un retour ou le lendemain d'un jeûne
+// Pesée toujours possible, mais écartée de l'alerte « perte rapide » : pendant la période, puis 3 jours après un retour ou le lendemain d'un jeûne
 function weighPaused(ds) {
   return specialPeriods.some((p) => { const m = periodMode(p); return m && ds >= p.start_date && ds <= fAdd(p.end_date, m.weighPause); });
 }
-function nextWeighDate(ds) { let d = ds; while (weighPaused(d)) d = fAdd(d, 1); return d; }
 // Reprise : null, ou { away, easyUntil }. Des périodes qui se suivent comptent comme une seule absence.
 function periodReturn(ds) {
   if (isNeutralDay(ds)) return null;
@@ -78,12 +77,10 @@ function periodBanner(ds) {
   }
   const back = periodReturn(ds);
   if (!back) return '';
-  const weigh = nextWeighDate(ds);
   return `<section class="surface rounded-3xl p-5 space-y-2" data-period-return>
     <h2 class="font-semibold text-theme-primary">${back.away ? 'Content de te retrouver' : 'Lendemain de jeûne'}</h2>
     <p class="text-sm text-theme-secondary">On reprend le plan normal. Rien à rattraper : ni séances en plus, ni calories réduites.</p>
-    ${back.easyUntil ? `<p class="text-sm text-theme-primary font-semibold">Séances faciles jusqu’au ${dayLabel(back.easyUntil)} inclus.</p>` : ''}
-    ${weigh !== ds ? `<p class="text-sm text-theme-secondary">Pesée à partir du ${dayLabel(weigh)}.</p>` : ''}</section>`;
+    ${back.easyUntil ? `<p class="text-sm text-theme-primary font-semibold">Séances faciles jusqu’au ${dayLabel(back.easyUntil)} inclus.</p>` : ''}</section>`;
 }
 function openPlanWeek(ds) { planWeek = weekStart(ds); navigate('sport'); }
 

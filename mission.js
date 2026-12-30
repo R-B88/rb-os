@@ -1,7 +1,7 @@
 // =====================================================
 // FORGE — Module MISSION 2027 (Hybrid Athlete) — v7
 // À charger APRÈS app.js : <script src="./mission.js"></script>
-// Pesée hebdomadaire · saisies centralisées dans Quotidien
+// Pesées libres · saisies centralisées dans Quotidien
 // =====================================================
 const MISSION = {
   start: '2026-12-28',
@@ -61,7 +61,7 @@ function plannedWeight(ds) {
   }
   return p[p.length - 1][1];
 }
-// Pesée hebdomadaire : dernière pesée connue à une date (et la précédente)
+// Dernière pesée connue à une date (et la précédente)
 function lastWeighIn(ds) {
   const pts = bodyComp.filter((b) => b.date <= ds && b.weight > 0);
   return pts.length ? pts[pts.length - 1] : null;
@@ -70,6 +70,16 @@ function previousWeighIn(ref) {
   if (!ref) return null;
   const pts = bodyComp.filter((b) => b.date < ref.date && b.weight > 0);
   return pts.length ? pts[pts.length - 1] : null;
+}
+// Perte en kg par semaine : moyenne des 7 derniers jours contre celle des 7 jours d'avant.
+// Avec des pesées rapprochées, comparer deux jours isolés ferait passer l'eau pour de la graisse.
+function weeklyLoss(today) {
+  const mean = (from, to) => {
+    const pts = bodyComp.filter((b) => b.weight > 0 && b.date >= fAdd(today, from) && b.date <= fAdd(today, to) && !weighPaused(b.date));
+    return pts.length ? { kg: pts.reduce((s, b) => s + b.weight, 0) / pts.length, day: pts.reduce((s, b) => s + mDays(today, b.date), 0) / pts.length } : null;
+  };
+  const now = mean(-6, 0), before = mean(-13, -7);
+  return now && before ? ((before.kg - now.kg) / (now.day - before.day)) * 7 : null;
 }
 
 // Ajustements ponctuels, date par date (prioritaires sur la semaine type)
@@ -120,14 +130,14 @@ function trainingXP(ds, today) {
   return st.items.filter((i) => i.done).length * 25;
 }
 function computeXP() {
-  let xp = 0; const today = todayISO();
+  let xp = 0; let weighWeek = ''; const today = todayISO();
   for (let d = mDate(MISSION.start); mIso(d) <= today; d = new Date(d.getTime() + 86400000)) {
     const ds = mIso(d); const info = getDayScore(ds);
     if (info.logged) xp += 10;
     if (info.kcalOk) xp += 15;
     if (proteinOk(ds)) xp += 10;
     xp += trainingXP(ds, today);
-    if (bodyComp.some((b) => b.date === ds)) xp += 20; // pesée hebdo
+    if (weekStart(ds) !== weighWeek && bodyComp.some((b) => b.date === ds)) { xp += 20; weighWeek = weekStart(ds); } // une fois par semaine : se peser plus souvent ne rapporte pas plus
     if (checkins[ds]) xp += 5;
   }
   let rank = MISSION.ranks[0]; let next = null;
@@ -144,13 +154,14 @@ function computeStreak() {
 function computeBadges(streak) {
   const since = bodyComp.filter((b) => b.date >= MISSION.start && b.weight > 0);
   const minW = since.length ? Math.min(...since.map((b) => b.weight)) : MISSION.startKg;
+  const weighWeeks = new Set(since.map((b) => weekStart(b.date))).size;
   const renfo = workouts.filter((w) => w.date >= MISSION.start && w.type === 'Renfo').length;
   const runs = workouts.filter((w) => w.date >= MISSION.start && w.type === 'Course').length;
   const goodNights = Object.values(checkins).filter((c) => c.sleep_score >= 80).length;
   return [
     { label: 'Sous 104 kg', ok: minW < 104 }, { label: 'Sous 100 kg', ok: minW < 100 },
     { label: 'Sous 95 kg', ok: minW < 95 }, { label: 'Palier 93 kg', ok: minW <= MISSION.milestoneKg }, { label: 'Objectif 89–90 kg', ok: minW <= MISSION.goalKg },
-    { label: '4 pesées hebdo', ok: since.length >= 4 }, { label: '12 pesées hebdo', ok: since.length >= 12 },
+    { label: '4 semaines avec pesée', ok: weighWeeks >= 4 }, { label: '12 semaines avec pesée', ok: weighWeeks >= 12 },
     { label: 'Série 7 jours', ok: streak >= 7 }, { label: 'Série 30 jours', ok: streak >= 30 },
     { label: '10 séances muscu', ok: renfo >= 10 }, { label: '25 séances muscu', ok: renfo >= 25 },
     { label: '30 sorties course', ok: runs >= 30 }, { label: '10 nuits ≥ 80', ok: goodNights >= 10 },
@@ -173,9 +184,8 @@ function coachAlerts() {
     if (dailyLogs[ds]?.protein > 0 && !proteinOk(ds) && !isNeutralDay(ds)) lowProt++; // 0 = non renseigné
   }
   if (lowProt >= 3 && !neutral) alerts.push(`Protéines < 160 g sur ${lowProt} des 7 derniers jours.`);
-  const lw = lastWeighIn(today); const pw = previousWeighIn(lw);
-  if (lw && pw && !neutral && !weighPaused(lw.date) && !weighPaused(pw.date) && mDays(lw.date, today) <= 7 && mDays(pw.date, lw.date) <= 10 && pw.weight - lw.weight > 1 && missionPhase(today).id !== 'travel') alerts.push(`Perte de ${(pw.weight - lw.weight).toFixed(1)} kg en une semaine → envisager +150 kcal si fatigue.`);
-  if (typeof weighInOfWeek === 'function' && !weighInOfWeek(today) && !weighPaused(today) && mDate(today).getDay() === 0) alerts.push('Pesée de la semaine non faite — dernier jour pour la saisir.');
+  const loss = weeklyLoss(today);
+  if (loss > 1 && !neutral && missionPhase(today).id !== 'travel') alerts.push(`Perte d’environ ${loss.toFixed(1)} kg par semaine → envisager +150 kcal si fatigue.`);
   return alerts;
 }
 
@@ -224,7 +234,7 @@ async function saveQuickDone(e, id) {
 function renderMission(container) {
   const today = todayISO();
   const phase = missionPhase(today);
-  const mode = isNeutralDay(today) ? periodMode(periodsOn(today)[0]) : null; const paused = weighPaused(today);
+  const mode = isNeutralDay(today) ? periodMode(periodsOn(today)[0]) : null;
   const status = dayStatus(today);
   const xp = computeXP();
   const streak = computeStreak();
@@ -237,7 +247,6 @@ function renderMission(container) {
   const pctGoal = Math.max(0, Math.min(100, Math.round((lost / (MISSION.startKg - MISSION.goalKg)) * 100)));
   const xpPct = xp.next ? Math.round(((xp.xp - xp.floor) / (xp.next[0] - xp.floor)) * 100) : 100;
   const ci = checkins[today] || {};
-  const wkDone = typeof weighInOfWeek === 'function' ? weighInOfWeek(today) : null;
   let week = '';
   const monday = new Date(mDate(today).getTime() - ((mDate(today).getDay() + 6) % 7) * 86400000);
   for (let i = 0; i < 7; i++) {
@@ -281,9 +290,9 @@ function renderMission(container) {
       </div>
     </div>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Dernière pesée</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${lw ? lw.weight.toFixed(1) : '—'}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs mt-1 ${gap != null && gap <= 0 ? 'text-emerald-500' : paused ? 'text-theme-muted' : 'text-amber-500'}">${!lw ? 'Aucune pesée' : `${gap <= 0 ? `En avance de ${Math.abs(gap).toFixed(1)} kg` : `${gap.toFixed(1)} kg derrière le plan`}${pw ? ` · ${(lw.weight - pw.weight > 0 ? '+' : '') + (lw.weight - pw.weight).toFixed(1)} kg` : ''}`}</div></div>
+      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Dernière pesée${lw ? ` · ${dayLabel(lw.date)}` : ''}</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${lw ? lw.weight.toFixed(1) : '—'}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs mt-1 ${gap != null && gap <= 0 ? 'text-emerald-500' : weighPaused(today) ? 'text-theme-muted' : 'text-amber-500'}">${!lw ? 'Aucune pesée' : `${gap <= 0 ? `En avance de ${Math.abs(gap).toFixed(1)} kg` : `${gap.toFixed(1)} kg derrière le plan`}${pw ? ` · ${(lw.weight - pw.weight > 0 ? '+' : '') + (lw.weight - pw.weight).toFixed(1)} kg` : ''}`}</div></div>
       <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Cible du jour</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${target.toFixed(1)}<span class="text-sm text-theme-muted font-medium"> kg</span></div><div class="text-xs text-theme-secondary mt-1">${pctGoal}% vers 89–90 kg</div></div>
-      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Pesée de la semaine</div><div class="text-2xl sm:text-3xl font-bold mt-1 ${wkDone ? 'text-emerald-500' : paused ? 'text-theme-secondary' : 'text-amber-500'}">${wkDone ? '✓' : paused ? 'En pause' : 'À faire'}</div><div class="text-xs text-theme-secondary mt-1">Série de suivi : ${streak} j</div></div>
+      <div class="surface rounded-2xl p-4 sm:p-5"><div class="text-xs text-theme-muted">Série de suivi</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${streak}<span class="text-sm text-theme-muted font-medium"> j</span></div><div class="text-xs text-theme-secondary mt-1">Journées saisies d’affilée</div></div>
       <button type="button" onclick="openDailyForDate('${today}')" class="surface rounded-2xl p-4 sm:p-5 text-left"><div class="text-xs text-theme-muted">Sommeil</div><div class="text-2xl sm:text-3xl font-bold text-theme-primary mt-1">${ci.sleep_min ? fmtSleep(ci.sleep_min) : '—'}</div><div class="text-xs text-theme-secondary mt-1">${ci.sleep_score != null ? `Score Circular ${ci.sleep_score}/100` : 'À saisir dans Quotidien'}</div></button>
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
@@ -330,7 +339,7 @@ function drawMissionChart() {
       labels,
       datasets: [
         { label: 'Plan', data: plan, borderColor: muted, borderDash: [6, 6], pointRadius: 0, borderWidth: 1.5 },
-        { label: 'Pesées hebdo', data: actual, borderColor: '#ff5b23', backgroundColor: '#ff5b23', pointRadius: 4, borderWidth: 2.5, spanGaps: true, tension: 0.25 },
+        { label: 'Pesées', data: actual, borderColor: '#ff5b23', backgroundColor: '#ff5b23', pointRadius: 4, borderWidth: 2.5, spanGaps: true, tension: 0.25 },
       ],
     },
     options: {

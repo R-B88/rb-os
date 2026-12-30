@@ -1,6 +1,6 @@
 // =====================================================
-// FORGE — Hybrid Athlete OS v12
-// Quotidien = point de saisie unique · pesée hebdomadaire · page Spirituel
+// FORGE — Hybrid Athlete OS v13
+// Quotidien = point de saisie unique · pesées libres · page Spirituel
 // =====================================================
 const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_2kp8HNiHhqWJ5eMT0PeJtQ_bLkr1Ysu';
@@ -10,9 +10,7 @@ const THEME_KEY = 'rb_os_theme_pref';
 const TARGETS_KEY = 'rb_os_targets_v3';
 const HADITH_LOOP_KEY = 'rb_os_hadiths_10_v2';
 
-// weighDay : 0 = dimanche … 1 = lundi … 6 = samedi
-const DEFAULT_TARGETS = { kcal: 2000, protein: 175, carbs: 175, fat: 67, water: 2.5, renfoWeekly: 2, courseWeekly: 3, monthlyKm: 60, weighDay: 1, quranDaily: 5 };
-const DAY_NAMES = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const DEFAULT_TARGETS = { kcal: 2000, protein: 175, carbs: 175, fat: 67, water: 2.5, renfoWeekly: 2, courseWeekly: 3, monthlyKm: 60, quranDaily: 5 };
 
 const BODY_METRICS = [
   { key: 'weight', label: 'Poids', unit: 'kg' },
@@ -120,7 +118,6 @@ function showToast(message) {
   c.appendChild(t); setTimeout(() => t.remove(), 2600);
 }
 function refresh() { renderView(); lucide.createIcons(); }
-function weighInOfWeek(ds) { const ws = weekStart(ds); return bodyComp.filter((b) => weekStart(b.date) === ws && b.weight > 0).pop() || null; }
 
 // Cible du jour : +200 kcal les jours de course ou de jambes (fait, ou prévu et non annulé)
 function isFuelDay(ds) {
@@ -358,9 +355,10 @@ function spiritBlocked() {
   if (loadErrors.daily) { showToast('Journal non chargé : enregistrement bloqué pour ne rien écraser. Réessaie.'); return true; }
   return false;
 }
-function tapPrayer(ds, key) {
+// Sans `next`, un toucher passe à l'état suivant
+function tapPrayer(ds, key, next = nextPrayers(dayPrayers(ds), key)) {
   if (spiritBlocked()) return;
-  const mine = pendingPrayers = { ds, detail: nextPrayers(dayPrayers(ds), key) };
+  const mine = pendingPrayers = { ds, detail: next };
   clearDraft(ds, 'd-prayers');
   paintPrayers(ds, key);
   spiritQueue = spiritQueue.then(async () => {
@@ -375,6 +373,12 @@ function tapPrayer(ds, key) {
       showToast(`Prière non enregistrée : ${esc(err.message)}`); await syncFromSupabase();
     }
   });
+}
+// Ligne « Asr à l'heure » : même donnée que « Prières d'aujourd'hui »
+function setAsr(ds, state) {
+  const next = { ...dayPrayers(ds) }; if (state) next.asr = state; else delete next.asr;
+  tapPrayer(ds, 'asr', next);
+  document.querySelector('#spirit-goals [data-asr]')?.focus({ preventScroll: true });
 }
 function paintPrayers(ds, focusKey) {
   const t = document.getElementById('spirit-today'), w = document.getElementById('spirit-week'), m = document.getElementById('spirit-message');
@@ -401,7 +405,9 @@ function spiritGoalsHtml(ds) {
   const stop = lastQuranStop(fAdd(ds, 1)); const chip = (t) => `<span class="shrink-0 text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">${t}</span>`;
   const row = (t, sub, right) => `<div class="surface-subtle rounded-2xl p-4 flex items-center justify-between gap-3"><div class="min-w-0"><div class="text-sm font-semibold text-theme-primary">${t}</div><div class="text-xs text-theme-secondary mt-0.5">${sub}</div></div>${right}</div>`;
   const review = ds >= SPIRIT_GOALS.reviewOn && goal < SPIRIT_GOALS.nextQuranMin;
-  return `${row('Asr à l’heure', 'Avant de partir t’entraîner, jamais après la séance.', asr ? chip(`${asr.mark} ${asr.label}`) : '')}
+  return `${row('Asr à l’heure', 'Avant de partir t’entraîner, jamais après la séance.', asr
+    ? `<div class="shrink-0 flex items-center gap-1">${chip(`${asr.mark} ${asr.label}`)}<button type="button" data-asr onclick="setAsr('${ds}')" aria-label="Annuler l’Asr" class="px-2 min-h-[44px] text-xs text-theme-secondary underline">Annuler</button></div>`
+    : `<button type="button" data-asr onclick="setAsr('${ds}', 'ontime')" aria-label="Asr priée à l’heure" class="shrink-0 px-4 min-h-[44px] rounded-full btn-primary text-xs font-semibold">À l’heure</button>`)}
     ${row(`Coran, ${goal} min en arabe`, `Juste après l’Asr, puis le sens d’un verset. ${stop ? `Reprends à ${esc(quranStopText(dailyLogs[stop].raw))}.` : 'Commence par Al-Fatihah, puis Al-Baqarah.'}`,
       read > 0 ? chip(`✓ ${read} min`) : `<button type="button" onclick="markQuranRead('${ds}')" class="shrink-0 px-4 min-h-[44px] rounded-full btn-primary text-xs font-semibold">C’est lu</button>`)}
     ${review ? `<div class="space-y-2"><p class="text-sm text-theme-primary">Les deux premières semaines sont passées. Si ${goal} min te semblent faciles, passe à ${SPIRIT_GOALS.nextQuranMin}. Sinon, garde ce rythme.</p><button type="button" onclick="raiseQuranGoal()" class="min-h-[44px] px-4 rounded-full surface-subtle text-sm font-semibold text-theme-primary">Passer à ${SPIRIT_GOALS.nextQuranMin} min</button></div>` : ''}
@@ -615,7 +621,7 @@ function openDayDrawer(ds) {
     html += drawerBlock('Nutrition', 'text-emerald-500', drawerRow('Calories', `${v(raw.kcal)} / ${kcalTarget(ds)} kcal ${f.kcalOk ? '✓' : ''}`) + drawerRow('Protéines', `${v(raw.protein)} / ${s.protein} g`) + drawerRow('Glucides', v(raw.carbs, ' g')) + drawerRow('Lipides', v(raw.fat, ' g')) + drawerRow('Eau', v(raw.water, ' L')));
     html += drawerBlock('Spirituel', 'text-amber-500', prayerDrawerRows(ds) + drawerRow('Lecture', v(raw.reading, ' min')) + (surahName(raw.quran_surah) ? drawerRow('Coran, arrêt', esc(quranStopText(raw))) : '') + (raw.quran_verse ? drawerRow('Verset retenu', `<span dir="auto" class="font-arabic">${esc(raw.quran_verse)}</span>`) : '') + drawerRow('Adhkar', raw.adhkar ? 'Fait' : '—') + (f.log.gratitude ? `<div class="pt-2 text-xs italic text-theme-secondary">« ${esc(f.log.gratitude)} »</div>` : ''));
   }
-  if (f.weigh) { empty = false; html += drawerBlock('Pesée hebdo', 'text-sky-500', BODY_METRICS.map((m) => drawerRow(m.label, `${f.weigh[m.key] || '—'} ${m.unit}`)).join('')); }
+  if (f.weigh) { empty = false; html += drawerBlock('Pesée', 'text-sky-500', BODY_METRICS.map((m) => drawerRow(m.label, `${f.weigh[m.key] || '—'} ${m.unit}`)).join('')); }
   if (empty) html += '<div class="surface-subtle rounded-2xl p-5 text-sm text-theme-muted text-center">Rien de loggé ce jour.</div>';
   document.getElementById('drawer-content').innerHTML = html;
   document.getElementById('day-drawer-backdrop').classList.remove('hidden');
@@ -653,16 +659,13 @@ function renderDaily(container) {
   const macroFlds = fld('d-carbs', 'Glucides (g)', raw.carbs) + fld('d-fat', 'Lipides (g)', raw.fat);
   const legacyP = legacyPrayers(raw); const intention = weekIntentions[weekStart(ds)];
   const prevStop = lastQuranStop(ds); const prevSurah = prevStop ? dailyLogs[prevStop].raw.quran_surah : '';
-  // Pesée hebdomadaire
-  const wk = weighInOfWeek(ds); const isWeighDay = new Date(ds + 'T12:00:00').getDay() === Number(targets.weighDay);
-  const paused = weighPaused(ds); const weighOpen = !wk && isWeighDay && !paused;
+  const weighed = bodyComp.find((b) => b.date === ds && b.weight > 0); const lastWeigh = bodyComp.filter((b) => b.date < ds && b.weight > 0).pop();
   // Période spéciale : les blocs non suivis sont repliés, jamais retirés (le formulaire enregistre tous les champs)
   const mode = periodsOn(ds).length ? periodMode(periodsOn(ds)[0]) : null; const fasting = mode === PERIOD_MODES.fast; const folded = [];
   const useful = (id, name, html) => { if (!mode || mode.show.includes(id)) return html; folded.push([name, html]); return ''; };
-  const weighStatus = wk
-    ? `<span class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">✓ ${dayLabel(wk.date)} · ${wk.weight} kg</span>`
-    : paused ? `<span class="text-xs px-2.5 py-1 rounded-full surface-subtle text-theme-secondary font-semibold">En pause jusqu’au ${dayLabel(fAdd(nextWeighDate(ds), -1))}</span>`
-    : `<span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 font-semibold">À faire · ${DAY_NAMES[targets.weighDay]}</span>`;
+  const weighStatus = weighed
+    ? `<span class="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">✓ ${weighed.weight} kg</span>`
+    : '<span class="text-xs text-theme-muted">Facultatif</span>';
   const planHtml = plan.length
     ? `<div class="flex flex-wrap gap-2">${plan.map((p) => { const done = daySessions.some((w) => w.type === p.type); return `<span class="text-[11px] px-2.5 py-1 rounded-full ${done ? 'bg-emerald-500/15 text-emerald-500 font-semibold' : 'surface-subtle text-theme-secondary'}">${done ? '✓ ' : ''}${p.label} · ${p.when}</span>`; }).join('')}</div>`
     : '<p class="text-xs text-theme-muted">Jour de repos prévu.</p>';
@@ -729,12 +732,12 @@ function renderDaily(container) {
         <div class="grid grid-cols-2 gap-3">${fld('d-reading', 'Lecture / Coran (min)', raw.reading)}
           <div class="flex items-end"><label class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl surface-subtle cursor-pointer"><span class="text-theme-primary text-xs font-medium">Adhkar</span><input type="checkbox" id="d-adhkar" ${raw.adhkar ? 'checked' : ''} class="accent-emerald-500 w-4 h-4"/></label></div></div>
         <div><label for="d-gratitude" class="block text-xs text-theme-secondary mb-1.5">Gratitude / note du jour</label><input type="text" id="d-gratitude" value="${esc(raw.gratitude)}" class="${inp}"/></div>`)}
-      ${useful('weigh', 'pesée', dailyBlock('scale', 'text-sky-500', 'Pesée hebdomadaire', weighStatus,
-        `<p class="text-xs text-theme-secondary">Une seule pesée par semaine (lundi → dimanche), idéalement le ${DAY_NAMES[targets.weighDay]} matin à jeun.${wk && wk.date !== ds ? ' Enregistrer ici remplacera celle de la semaine.' : ''}</p>
-        <details ${weighOpen ? 'open' : ''} class="group"><summary class="cursor-pointer text-xs font-semibold text-emerald-500 list-none">${wk ? 'Modifier / remplacer la pesée' : 'Saisir la pesée'} ›</summary>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">${weighFields('q-', wk && wk.date === ds ? wk : null)}</div>
-          <button type="button" onclick="saveWeighIn('q-', '${ds}')" class="mt-3 w-full sm:w-auto px-5 py-2.5 rounded-full surface-subtle text-sm font-semibold text-theme-primary ring-1 ring-sky-500/40">Enregistrer la pesée du ${formatShortDateFR(ds)}</button>
-        </details>`, 'lg:col-span-2'))}
+      ${dailyBlock('scale', 'text-sky-500', 'Pesée', weighStatus,
+        `${lastWeigh ? `<p class="text-xs text-theme-secondary">Pesée précédente : ${lastWeigh.weight} kg, ${dayLabel(lastWeigh.date)}</p>` : ''}
+        <details class="group"><summary class="cursor-pointer min-h-[44px] flex items-center text-sm font-semibold text-emerald-500 list-none">${weighed ? 'Modifier la pesée' : 'Ajouter une pesée'} ›</summary>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">${weighFields('q-', weighed)}</div>
+          <button type="button" onclick="saveWeighIn('q-', '${ds}')" class="mt-3 w-full sm:w-auto px-5 min-h-[44px] rounded-full surface-subtle text-sm font-semibold text-theme-primary ring-1 ring-sky-500/40">Enregistrer la pesée du ${formatShortDateFR(ds)}</button>
+        </details>`, 'lg:col-span-2')}
       ${folded.length ? `<details id="daily-folded" class="lg:col-span-2"><summary class="surface rounded-2xl px-5 min-h-[52px] flex items-center justify-between gap-2 cursor-pointer list-none text-sm font-semibold text-theme-primary"><span>Autres champs, facultatifs : ${folded.map(([n]) => n).join(', ')}</span><span aria-hidden="true">›</span></summary><div class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 mt-5">${folded.map(([, h]) => h).join('')}</div></details>` : ''}
       <div class="lg:col-span-2 sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] md:bottom-4 z-20 flex justify-end">
         <button type="submit" class="w-full sm:w-auto px-7 py-3 rounded-full btn-primary text-sm font-semibold shadow-xl">Enregistrer le ${formatShortDateFR(ds)}</button>
@@ -830,23 +833,17 @@ async function persistDailyForm() {
   await syncFromSupabase();
 }
 
-// ---------- PESÉE HEBDOMADAIRE (règle : 1 par semaine lun→dim) ----------
+// ---------- PESÉE (n'importe quel jour ; une par date, un nouvel enregistrement corrige celle du jour) ----------
 async function saveWeighIn(prefix, date) {
   if (!currentUser || !date) return;
   if (loadErrors.body) { showToast('Pesées non chargées : enregistrement bloqué. Réessaie.'); return; }
   const num = (id) => readNum(prefix + id);
   const row = { weight_kg: num('weight'), bmr_kcal: num('bmr'), body_fat_pct: num('fat'), muscle_kg: num('muscle'), visceral_fat: num('visceral'), bmi: num('bmi'), water_pct: num('water'), protein_pct: num('protein') };
   if (row.weight_kg == null) { showToast('Poids requis pour une pesée'); return; }
-  const others = bodyComp.filter((b) => weekStart(b.date) === weekStart(date) && b.date !== date).map((b) => b.date);
-  if (others.length && !confirm(`Une pesée existe déjà cette semaine (${others.map(formatShortDateFR).join(', ')}). La remplacer par celle du ${formatShortDateFR(date)} ?`)) return;
   const { error } = await sb.from('body_metrics').upsert({ user_id: currentUser.id, measured_on: date, ...row }, { onConflict: 'user_id,measured_on' });
   if (error) { showToast(`Erreur : ${error.message}`); return; }
-  if (others.length) {
-    const { error: dErr } = await sb.from('body_metrics').delete().in('measured_on', others);
-    if (dErr) showToast(`Ancienne pesée non supprimée : ${dErr.message}`);
-  }
   if (prefix === 'q-') clearDraft(date, 'q-');
-  showToast('Pesée hebdo enregistrée'); await syncFromSupabase();
+  showToast(`Pesée du ${formatShortDateFR(date)} enregistrée`); await syncFromSupabase();
 }
 
 // ---------- SPORT (tableau de bord) ----------
@@ -921,35 +918,36 @@ async function deleteWorkout(id, ev) {
   showToast('Séance supprimée'); await syncFromSupabase();
 }
 
-// ---------- POIDS & COMPOSITION (hebdomadaire) ----------
+// ---------- POIDS & COMPOSITION ----------
 const FORGE_METRIC_COLORS = { weight: '#ff5b23', bmr: '#8b5cf6', fat: '#f59e0b', muscle: '#06b6d4', visceral: '#ef4444', bmi: '#a78bfa', water: '#0ea5e9', protein: '#14b8a6' };
 function selectBodyMetric(k) { selectedMetric = k; refresh(); }
+// Le formulaire montre la pesée de la date choisie, jamais les valeurs d'un autre jour
+function fillWeighForm(date) { document.getElementById('b-fields').innerHTML = weighFields('b-', bodyComp.find((b) => b.date === date)); }
 function renderBody(container) {
-  const latest = bodyComp[bodyComp.length - 1], prev = bodyComp[bodyComp.length - 2];
   const meta = BODY_METRICS.find((m) => m.key === selectedMetric) || BODY_METRICS[0];
   const vals = bodyComp.map((x) => x[meta.key]).filter((v) => v > 0);
-  const today = todayISO(); const wk = weighInOfWeek(today);
+  const today = todayISO(); const last = bodyComp.filter((b) => b.weight > 0).pop();
   const inp = 'w-full mt-1 px-3 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm';
   container.innerHTML = `
   <div class="space-y-5 sm:space-y-6 fade-in">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-      <div><h1 class="text-2xl sm:text-3xl font-bold text-theme-primary">Poids & composition</h1><p class="text-sm text-theme-secondary mt-0.5">1 pesée par semaine · historique et 2 mois de projection</p></div>
+      <div><h1 class="text-2xl sm:text-3xl font-bold text-theme-primary">Poids & composition</h1><p class="text-sm text-theme-secondary mt-0.5">Pèse-toi quand tu veux · historique et 2 mois de projection</p></div>
       <div class="flex flex-wrap items-center gap-2">
-        ${wk ? `<span class="text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 font-semibold">Semaine faite · ${dayLabel(wk.date)}</span>` : weighPaused(today) ? `<span class="text-xs px-2.5 py-1 rounded-full surface-subtle text-theme-secondary font-semibold">Pesée en pause, reprise le ${dayLabel(nextWeighDate(today))}</span>` : `<span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 font-semibold">Pesée de la semaine à faire</span>`}
-        <button type="button" onclick="document.getElementById('weighin-form-wrap').classList.toggle('hidden')" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full btn-primary text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4"></i> ${wk ? 'Remplacer' : 'Pesée hebdo'}</button>
+        ${last ? `<span class="text-xs px-2.5 py-1 rounded-full surface-subtle text-theme-secondary font-semibold">Dernière : ${dayLabel(last.date)}</span>` : ''}
+        <button type="button" onclick="document.getElementById('weighin-form-wrap').classList.toggle('hidden')" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full btn-primary text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter une pesée</button>
       </div>
     </div>
     <div id="weighin-form-wrap" class="hidden surface rounded-3xl p-5 sm:p-6 space-y-3">
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div class="col-span-2 sm:col-span-1"><label for="b-date" class="text-[11px] text-theme-secondary">Date</label><input type="date" id="b-date" value="${today}" max="${today}" class="${inp}"/></div>
-        ${weighFields('b-', latest)}
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="col-span-2 sm:col-span-4"><label for="b-date" class="text-[11px] text-theme-secondary">Date</label><input type="date" id="b-date" value="${today}" max="${today}" onchange="fillWeighForm(this.value)" class="${inp}"/></div>
+        <div id="b-fields" class="contents">${weighFields('b-', bodyComp.find((b) => b.date === today))}</div>
       </div>
       <button type="button" onclick="saveWeighIn('b-', document.getElementById('b-date').value)" class="w-full sm:w-auto px-6 py-2.5 rounded-full btn-primary text-sm font-semibold">Enregistrer</button>
-      <p class="text-[11px] text-theme-muted">Si une pesée existe déjà dans la même semaine, elle sera remplacée (après confirmation).</p>
+      <p class="text-[11px] text-theme-muted">Seul le poids est requis. Choisis une date déjà saisie pour la corriger.</p>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
       ${BODY_METRICS.map((m) => {
-        const v = latest ? latest[m.key] : null; const pv = prev ? prev[m.key] : null;
+        const [pv, v] = [null, null, ...bodyComp.map((b) => b[m.key]).filter((x) => x > 0)].slice(-2); // une pesée peut ne contenir que le poids
         const diff = v && pv ? v - pv : null; const dec = m.key === 'bmr' || m.key === 'visceral' ? 0 : 1;
         return `<button type="button" onclick="selectBodyMetric('${m.key}')" class="surface metric-card rounded-2xl p-4 text-left ${m.key === selectedMetric ? 'active' : ''}">
           <div class="text-[11px] font-medium text-theme-secondary truncate">${m.label}</div>
@@ -959,11 +957,11 @@ function renderBody(container) {
     </div>
     <div class="surface rounded-3xl p-5 sm:p-6">
       <div class="flex flex-wrap items-end justify-between gap-2 mb-4">
-        <div><div class="text-[11px] uppercase tracking-wider text-theme-muted font-medium">Courbe hebdomadaire</div><h2 class="text-lg font-semibold text-theme-primary">${meta.label}${meta.unit ? ` (${meta.unit})` : ''}</h2></div>
+        <div><div class="text-[11px] uppercase tracking-wider text-theme-muted font-medium">Évolution</div><h2 class="text-lg font-semibold text-theme-primary">${meta.label}${meta.unit ? ` (${meta.unit})` : ''}</h2></div>
         <div class="flex gap-4 text-xs text-theme-secondary"><span>Min <strong class="text-theme-primary">${vals.length ? Math.min(...vals) : '—'}</strong></span><span>Max <strong class="text-theme-primary">${vals.length ? Math.max(...vals) : '—'}</strong></span><span>Pesées <strong class="text-theme-primary">${vals.length}</strong></span></div>
       </div>
       <div class="relative h-64 sm:h-80 w-full"><canvas id="bodyChart"></canvas></div>
-      ${selectedMetric === 'weight' ? '<p class="text-[11px] text-theme-muted mt-3">Points : pesées hebdo · tirets : trajectoire du plan (93 kg fin juin, 89–90 kg début septembre) · ligne verticale : aujourd’hui.</p>' : ''}
+      ${selectedMetric === 'weight' ? '<p class="text-[11px] text-theme-muted mt-3">Points : pesées · tirets : trajectoire du plan (93 kg fin juin, 89–90 kg début septembre) · ligne verticale : aujourd’hui.</p>' : ''}
     </div>
   </div>`;
   renderBodyChart();
@@ -1020,7 +1018,6 @@ function renderSettings(container) {
         ${f('s-kcal', 'Calories', targets.kcal)}${f('s-protein', 'Protéines (g)', targets.protein)}${f('s-carbs', 'Glucides (g)', targets.carbs)}${f('s-fat', 'Lipides (g)', targets.fat)}
         ${f('s-water', 'Eau (L)', targets.water, '0.1')}${f('s-renfo', 'Muscu / sem.', targets.renfoWeekly)}${f('s-course', 'Course / sem.', targets.courseWeekly)}${f('s-km', 'Km / mois', targets.monthlyKm)}
         ${f('s-read', 'Coran / jour (min)', targets.quranDaily)}
-        <div><label for="s-weighday" class="text-xs text-theme-secondary">Jour de pesée</label><select id="s-weighday" class="w-full mt-1 px-3 py-2 rounded-xl surface-subtle text-sm text-theme-primary">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<option value="${d}" ${Number(targets.weighDay) === d ? 'selected' : ''}>${DAY_NAMES[d]}</option>`).join('')}</select></div>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-theme">
         <button type="button" onclick="exportBackupJSON()" class="px-4 py-2 rounded-xl surface-subtle text-xs font-medium text-theme-primary flex items-center gap-2"><i data-lucide="download" class="w-3.5 h-3.5"></i> Exporter backup JSON</button>
@@ -1034,7 +1031,7 @@ function saveSettingsForm(e) {
   const i = (id, d) => { const n = parseInt(document.getElementById(id).value, 10); return Number.isFinite(n) && n >= 0 ? n : d; };
   targets = { kcal: i('s-kcal', 2000), protein: i('s-protein', 175), carbs: i('s-carbs', 175), fat: i('s-fat', 67),
     water: parseFloat(document.getElementById('s-water').value) || 2.5, renfoWeekly: i('s-renfo', 2), courseWeekly: i('s-course', 3), monthlyKm: i('s-km', 60),
-    quranDaily: i('s-read', 5) || 5, weighDay: Number(document.getElementById('s-weighday').value) };
+    quranDaily: i('s-read', 5) || 5 };
   saveTargets(); showToast('Cibles enregistrées');
 }
 
