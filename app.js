@@ -1,5 +1,5 @@
 // =====================================================
-// FORGE — Hybrid Athlete OS v13
+// FORGE — Hybrid Athlete OS v14
 // Quotidien = point de saisie unique · pesées libres · page Spirituel
 // =====================================================
 const SUPABASE_URL = 'https://dwzcomdlphgsfqrcqlph.supabase.co';
@@ -249,7 +249,7 @@ async function syncFromSupabase() {
 function cycleHadith(delta) { if (!dailyHadiths.length) return; hadithIndex = (hadithIndex + delta + dailyHadiths.length) % dailyHadiths.length; refresh(); }
 async function redrawHadithLoop() { await loadDailyHadithLoop(true); showToast('Nouveau tirage de 10 hadiths'); refresh(); }
 function exportBackupJSON() {
-  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), targets, weightGoals, bodyComp, dailyLogs, weekIntentions, workouts, specialPeriods }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), targets, weightGoals, bodyComp, dailyLogs, weekIntentions, workouts, specialPeriods, tasks }, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob); const a = document.createElement('a');
   a.href = url; a.download = `forge-backup-${todayISO()}.json`; a.click(); URL.revokeObjectURL(url);
   showToast('Backup JSON téléchargé');
@@ -640,10 +640,13 @@ function dailyBlock(icon, color, title, right, inner, cls = '') {
   return `<section class="surface rounded-3xl p-5 sm:p-6 space-y-4 ${cls}">
     <div class="flex items-center justify-between gap-2"><h2 class="font-semibold text-base text-theme-primary flex items-center gap-2"><i data-lucide="${icon}" class="w-4 h-4 ${color}"></i> ${title}</h2>${right || ''}</div>${inner}</section>`;
 }
-function weighFields(prefix, b) {
+// Pesée de la date choisie, sinon la dernière pesée antérieure, toujours signalée comme telle
+function weighFields(prefix, ds) {
+  const own = bodyComp.find((x) => x.date === ds); const b = own || bodyComp.filter((x) => x.date < ds && x.weight > 0).pop();
+  const note = b && !own ? `<p class="col-span-2 sm:col-span-4 text-xs text-theme-primary surface-subtle rounded-xl px-3 py-2.5">Valeurs du ${formatShortDateFR(b.date).slice(0, 5)}, corrige ce qui a changé. Vide ce que tu n’as pas mesuré.</p>` : '';
   const inp = 'w-full mt-1 px-3 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm';
   const field = (id, l, v, step = '0.1') => `<div><label for="${prefix}${id}" class="text-[11px] text-theme-secondary">${l}</label><input type="number" inputmode="decimal" step="${step}" min="0" id="${prefix}${id}" value="${v || ''}" class="${inp}"/></div>`;
-  return field('weight', 'Poids (kg)', b?.weight) + field('fat', 'Graisse (%)', b?.fat) + field('muscle', 'Muscle (kg)', b?.muscle) + field('visceral', 'Viscéral', b?.visceral, '1')
+  return note + field('weight', 'Poids (kg)', b?.weight) + field('fat', 'Graisse (%)', b?.fat) + field('muscle', 'Muscle (kg)', b?.muscle) + field('visceral', 'Viscéral', b?.visceral, '1')
     + field('bmr', 'BMR (kcal)', b?.bmr, '1') + field('bmi', 'IMC', b?.bmi) + field('water', 'Eau (%)', b?.water) + field('protein', 'Protéines (%)', b?.protein);
 }
 function renderDaily(container) {
@@ -735,7 +738,7 @@ function renderDaily(container) {
       ${dailyBlock('scale', 'text-sky-500', 'Pesée', weighStatus,
         `${lastWeigh ? `<p class="text-xs text-theme-secondary">Pesée précédente : ${lastWeigh.weight} kg, ${dayLabel(lastWeigh.date)}</p>` : ''}
         <details class="group"><summary class="cursor-pointer min-h-[44px] flex items-center text-sm font-semibold text-emerald-500 list-none">${weighed ? 'Modifier la pesée' : 'Ajouter une pesée'} ›</summary>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">${weighFields('q-', weighed)}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">${weighFields('q-', ds)}</div>
           <button type="button" onclick="saveWeighIn('q-', '${ds}')" class="mt-3 w-full sm:w-auto px-5 min-h-[44px] rounded-full surface-subtle text-sm font-semibold text-theme-primary ring-1 ring-sky-500/40">Enregistrer la pesée du ${formatShortDateFR(ds)}</button>
         </details>`, 'lg:col-span-2')}
       ${folded.length ? `<details id="daily-folded" class="lg:col-span-2"><summary class="surface rounded-2xl px-5 min-h-[52px] flex items-center justify-between gap-2 cursor-pointer list-none text-sm font-semibold text-theme-primary"><span>Autres champs, facultatifs : ${folded.map(([n]) => n).join(', ')}</span><span aria-hidden="true">›</span></summary><div class="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 mt-5">${folded.map(([, h]) => h).join('')}</div></details>` : ''}
@@ -921,8 +924,7 @@ async function deleteWorkout(id, ev) {
 // ---------- POIDS & COMPOSITION ----------
 const FORGE_METRIC_COLORS = { weight: '#ff5b23', bmr: '#8b5cf6', fat: '#f59e0b', muscle: '#06b6d4', visceral: '#ef4444', bmi: '#a78bfa', water: '#0ea5e9', protein: '#14b8a6' };
 function selectBodyMetric(k) { selectedMetric = k; refresh(); }
-// Le formulaire montre la pesée de la date choisie, jamais les valeurs d'un autre jour
-function fillWeighForm(date) { document.getElementById('b-fields').innerHTML = weighFields('b-', bodyComp.find((b) => b.date === date)); }
+function fillWeighForm(date) { document.getElementById('b-fields').innerHTML = weighFields('b-', date); }
 function renderBody(container) {
   const meta = BODY_METRICS.find((m) => m.key === selectedMetric) || BODY_METRICS[0];
   const vals = bodyComp.map((x) => x[meta.key]).filter((v) => v > 0);
@@ -940,7 +942,7 @@ function renderBody(container) {
     <div id="weighin-form-wrap" class="hidden surface rounded-3xl p-5 sm:p-6 space-y-3">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div class="col-span-2 sm:col-span-4"><label for="b-date" class="text-[11px] text-theme-secondary">Date</label><input type="date" id="b-date" value="${today}" max="${today}" onchange="fillWeighForm(this.value)" class="${inp}"/></div>
-        <div id="b-fields" class="contents">${weighFields('b-', bodyComp.find((b) => b.date === today))}</div>
+        <div id="b-fields" class="contents">${weighFields('b-', today)}</div>
       </div>
       <button type="button" onclick="saveWeighIn('b-', document.getElementById('b-date').value)" class="w-full sm:w-auto px-6 py-2.5 rounded-full btn-primary text-sm font-semibold">Enregistrer</button>
       <p class="text-[11px] text-theme-muted">Seul le poids est requis. Choisis une date déjà saisie pour la corriger.</p>
