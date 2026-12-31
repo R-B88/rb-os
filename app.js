@@ -672,7 +672,8 @@ function renderDaily(container) {
   const planHtml = plan.length
     ? `<div class="flex flex-wrap gap-2">${plan.map((p) => { const done = daySessions.some((w) => w.type === p.type); return `<span class="text-[11px] px-2.5 py-1 rounded-full ${done ? 'bg-emerald-500/15 text-emerald-500 font-semibold' : 'surface-subtle text-theme-secondary'}">${done ? '✓ ' : ''}${p.label} · ${p.when}</span>`; }).join('')}</div>`
     : '<p class="text-xs text-theme-muted">Jour de repos prévu.</p>';
-  const sessionsHtml = daySessions.map((w) => { const t = SPORT_TYPES[w.type] || SPORT_TYPES['Mobilité'];
+  const inPlan = new Set(dayStatus(ds).items.map((i) => i.workout?.id)); // déjà affichées sous leur séance prévue
+  const sessionsHtml = daySessions.filter((w) => !inPlan.has(w.id)).map((w) => { const t = SPORT_TYPES[w.type] || SPORT_TYPES['Mobilité'];
     const meta = [w.duration ? fmtMin(w.duration) : '', w.km ? w.km + ' km' : '', w.type === 'Course' && w.duration && w.km ? paceStr(w.duration, w.km) + '/km' : '', `ressenti ${w.feeling}/5`].filter(Boolean).join(' · ');
     return `<div class="surface-subtle rounded-2xl p-3 flex items-center gap-3"><div class="w-9 h-9 rounded-xl ${t.bg} flex items-center justify-center shrink-0"><i data-lucide="${t.icon}" class="w-4 h-4 ${t.color}"></i></div>
       <div class="flex-1 min-w-0"><div class="text-sm font-semibold text-theme-primary">${sportLabel(w.type)}</div><div class="text-xs text-theme-secondary truncate">${meta}${w.comment ? ' · ' + esc(w.comment) : ''}</div></div>
@@ -708,7 +709,7 @@ function renderDaily(container) {
         `<div class="space-y-2"><div class="text-[11px] uppercase tracking-wider text-theme-muted font-medium">Plan du jour</div>${planHtml}</div>
         ${sessionsHtml ? `<div class="space-y-2">${sessionsHtml}</div>` : ''}
         <div class="space-y-3 pt-1">
-          <div class="text-[11px] uppercase tracking-wider text-theme-muted font-medium">Ajouter une séance</div>
+          <div class="text-[11px] uppercase tracking-wider text-theme-muted font-medium">Ajouter une séance hors plan</div>
           <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Type de séance">
             ${Object.entries(SPORT_TYPES).map(([k, t], i) => `<label class="cursor-pointer"><input type="radio" name="w-type" value="${k}" ${i === 0 ? 'checked' : ''} class="peer sr-only"/><span class="flex flex-col items-center gap-1 py-2.5 rounded-xl surface-subtle text-xs text-theme-secondary peer-checked:ring-2 peer-checked:ring-emerald-500 peer-checked:text-theme-primary peer-focus-visible:ring-2"><i data-lucide="${t.icon}" class="w-4 h-4 ${t.color}"></i>${k === 'Mobilité' ? 'Cardio/Mob.' : k === 'Renfo' ? 'Muscu' : k}</span></label>`).join('')}
           </div>
@@ -780,8 +781,9 @@ function workoutPayload(force) {
 // Retour : 'none' (rien à ajouter) | 'saved' | message d'erreur
 async function insertWorkoutFromDaily(force) {
   const w = workoutPayload(force); if (!w) return 'none';
-  const { error } = await sb.from('workout_sessions').insert({ user_id: currentUser.id, ...w });
+  const { data, error } = await sb.from('workout_sessions').insert({ user_id: currentUser.id, ...w }).select('id').single();
   if (error) return `séance : ${error.message}`;
+  await linkWorkoutToPlan(w.session_date, w.sport_type, data.id);
   clearDraft(w.session_date, 'w-');
   return 'saved';
 }
@@ -918,6 +920,7 @@ async function deleteWorkout(id, ev) {
   const { error } = await sb.from('workout_sessions').delete().eq('id', id);
   if (error) { showToast(`Erreur : ${error.message}`); return; }
   if (!document.getElementById('day-drawer').classList.contains('translate-x-full')) closeDayDrawer();
+  await unlinkWorkoutFromPlan(id);
   showToast('Séance supprimée'); await syncFromSupabase();
 }
 

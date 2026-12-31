@@ -1,5 +1,5 @@
 // =====================================================
-// FORGE — Module PLAN v8
+// FORGE — Module PLAN v15
 // Plan sportif stocké dans Supabase (table planned_sessions).
 // À charger APRÈS app.js et mission.js : <script src="./plan.js?v=8"></script>
 // Remplace sessionPlan() / dayStatus() de mission.js (PLAN_OVERRIDES et semaine type ne sont plus utilisés).
@@ -24,7 +24,7 @@ function planTargets(p) {
 async function loadPlannedSessions() {
   if (!currentUser) { plannedSessions = []; return; }
   const { data, error } = await sb.from('planned_sessions')
-    .select('id, plan_date, slot, sport_type, title, details, target_duration_min, target_distance_km, target_zone, status, source, coach_note')
+    .select('id, plan_date, slot, sport_type, title, details, target_duration_min, target_distance_km, target_zone, status, source, coach_note, workout_session_id')
     .order('plan_date', { ascending: true });
   if (error) { plannedAvailable = false; plannedError = error.message; plannedSessions = []; return; }
   plannedAvailable = true; plannedError = '';
@@ -35,7 +35,7 @@ async function loadPlannedSessions() {
       title: r.title || sportLabel(type), details: r.details || '',
       duration: r.target_duration_min != null ? Number(r.target_duration_min) : null,
       km: r.target_distance_km != null ? Number(r.target_distance_km) : null,
-      zone: r.target_zone || '', status: r.status || 'planned', source: r.source || 'manual', note: r.coach_note || '',
+      zone: r.target_zone || '', status: r.status || 'planned', source: r.source || 'manual', note: r.coach_note || '', workoutId: r.workout_session_id || null,
     };
     const t = planTargets(p);
     p.label = t && !p.title.includes(t) ? `${p.title} · ${t}` : p.title;
@@ -47,14 +47,14 @@ function weekHasPlan(ds) { const ws = weekStart(ds); return plannedSessions.some
 // ---------- Remplacement du plan codé en dur (mission.js) ----------
 window.sessionPlan = function (ds) { return plannedSessions.filter((p) => p.date === ds); };
 // Rapprochement automatique : une séance réalisée du même type le même jour valide une séance prévue.
+// Le lien enregistré en base (workout_session_id) passe avant ce rapprochement. `workout` = la séance réalisée correspondante.
 window.dayStatus = function (ds) {
-  const items = sessionPlan(ds).map((p) => ({ ...p, done: false, auto: false }));
-  const pool = workouts.filter((w) => w.date === ds).map((w) => w.type);
-  items.forEach((i) => { if (i.status === 'done') { i.done = true; const k = pool.indexOf(i.type); if (k >= 0) pool.splice(k, 1); } });
-  items.forEach((i) => {
-    if (i.done || i.status !== 'planned') return;
-    const k = pool.indexOf(i.type); if (k >= 0) { i.done = true; i.auto = true; pool.splice(k, 1); }
-  });
+  const items = sessionPlan(ds).map((p) => ({ ...p, done: false, workout: null }));
+  const linked = new Set(plannedSessions.map((p) => p.workoutId).filter(Boolean));
+  const pool = workouts.filter((w) => w.date === ds && !linked.has(w.id));
+  const take = (type) => { const k = pool.findIndex((w) => w.type === type); return k >= 0 ? pool.splice(k, 1)[0] : null; };
+  items.forEach((i) => { if (i.status === 'done') { i.done = true; i.workout = i.workoutId ? workouts.find((w) => w.id === i.workoutId) || null : take(i.type); } });
+  items.forEach((i) => { if (!i.done && i.status === 'planned') { i.workout = take(i.type); i.done = Boolean(i.workout); } });
   const active = items.filter((i) => i.status !== 'moved');
   return { items, rest: items.length === 0, planned: weekHasPlan(ds), complete: active.every((i) => i.done) };
 };
@@ -62,9 +62,35 @@ window.dayStatus = function (ds) {
 // ---------- Actions ----------
 async function setPlanStatus(id, status) {
   if (!currentUser || !PLAN_STATUS[status]) return;
-  const { error } = await sb.from('planned_sessions').update({ status }).eq('id', id);
+  const { error } = await sb.from('planned_sessions').update(status === 'done' ? { status } : { status, workout_session_id: null }).eq('id', id);
   if (error) { showToast(`Erreur plan : ${error.message}`); return; }
   showToast(`Statut : ${PLAN_STATUS[status]}`); await loadPlannedSessions(); refresh();
+}
+// Relie une séance réalisée à la séance prévue. Un échec ici ne perd rien : la séance réalisée est déjà enregistrée.
+async function markPlanDone(planId, workoutId) {
+  const { error } = await sb.from('planned_sessions').update({ status: 'done', workout_session_id: workoutId }).eq('id', planId);
+  if (error) showToast(`Séance enregistrée, mais plan non relié : ${esc(error.message)}`);
+  return !error;
+}
+async function linkWorkoutToPlan(ds, dbType, workoutId) {
+  const item = dayStatus(ds).items.find((i) => !i.done && i.status === 'planned' && PLAN_TYPE_TO_DB[i.type] === dbType);
+  if (item) await markPlanDone(item.id, workoutId);
+}
+async function unlinkWorkoutFromPlan(workoutId) {
+  const p = plannedSessions.find((x) => x.workoutId === workoutId);
+  if (p) await sb.from('planned_sessions').update({ status: 'planned', workout_session_id: null }).eq('id', p.id);
+}
+// Annule « Fait » : supprime la séance réalisée correspondante, s'il y en a une, et remet la séance prévue à faire
+async function undoPlanDone(id) {
+  const p = plannedSessions.find((x) => x.id === id); if (!currentUser || !p) return;
+  const w = dayStatus(p.date).items.find((i) => i.id === id)?.workout;
+  if (w) {
+    if (!confirm('Supprimer la séance enregistrée et la remettre à faire ?')) return;
+    const { error } = await sb.from('workout_sessions').delete().eq('id', w.id);
+    if (error) { showToast(`Erreur : ${esc(error.message)}`); return; }
+  }
+  const { error } = await sb.from('planned_sessions').update({ status: 'planned', workout_session_id: null }).eq('id', id);
+  showToast(error ? `Erreur plan : ${esc(error.message)}` : 'Séance remise à faire'); await syncFromSupabase();
 }
 async function deletePlanned(id) {
   if (!currentUser || !confirm('Retirer cette séance du plan ?')) return;
@@ -111,29 +137,54 @@ async function savePlanForm(e) {
 // ---------- Rendu commun ----------
 function planStatusChip(i, ds) {
   const today = todayISO();
-  const [cls, txt] = i.done ? ['bg-emerald-500/15 text-emerald-500', i.auto ? '✓ Fait (auto)' : '✓ Fait']
+  const [cls, txt] = i.done ? ['bg-emerald-500/15 text-emerald-500', '✓ Fait']
     : i.status === 'skipped' ? ['bg-rose-500/15 text-rose-400', 'Sauté']
     : i.status === 'moved' ? ['surface-subtle text-theme-muted', 'Déplacé']
     : ds < today && isNeutralDay(ds) ? ['surface-subtle text-theme-secondary', 'Non faite']
     : ds < today ? ['bg-rose-500/15 text-rose-400', 'Manqué'] : ['surface-subtle text-theme-secondary', 'À faire'];
   return `<span class="text-[11px] px-2 py-0.5 rounded-full font-semibold shrink-0 ${cls}">${txt}</span>`;
 }
+// Contenu d'une séance : une ligne qui commence par « - » est une étape. À partir de deux étapes, elles s'affichent en puces.
+function detailsHtml(text) {
+  const isStep = (l) => /^\s*[-•]\s+/.test(l);
+  const lines = String(text || '').replace(/(\d) à (?=\d)/g, '$1\u00a0à\u00a0').replace(/ :/g, '\u00a0:').split(/\r?\n/).filter((l) => l.trim());
+  if (lines.filter(isStep).length < 2) return `<div class="text-xs text-theme-secondary whitespace-pre-line">${esc(text)}</div>`;
+  let html = '', open = false;
+  lines.forEach((l) => {
+    const step = isStep(l);
+    if (step !== open) { html += step ? '<ul class="list-disc pl-5 space-y-1 text-sm text-theme-primary">' : '</ul>'; open = step; }
+    html += step ? `<li>${esc(l.replace(/^\s*[-•]\s+/, ''))}</li>` : `<p class="text-xs text-theme-secondary">${esc(l.trim())}</p>`;
+  });
+  return `<div class="space-y-1.5 py-1">${html}${open ? '</ul>' : ''}</div>`;
+}
+function workoutMeta(w) {
+  return [w.duration ? fmtMin(w.duration) : '', w.km ? `${w.km} km` : '', w.type === 'Course' && w.duration && w.km ? paceStr(w.duration, w.km) + '/km' : '', `ressenti ${w.feeling}/5`].filter(Boolean).join(' · ');
+}
+// Actions selon l'état : valider, dire pourquoi pas faite, ou revenir en arrière
+function planActions(i, ds) {
+  const btn = 'min-h-[44px] rounded-full text-xs font-semibold';
+  if (i.done) return `<button type="button" onclick="undoPlanDone('${i.id}')" class="${btn} px-3 text-theme-secondary underline">Annuler « Fait »</button>`;
+  if (i.status !== 'planned') return `<button type="button" onclick="setPlanStatus('${i.id}', 'planned')" class="${btn} px-4 surface-subtle text-theme-primary">Remettre à faire</button>`;
+  if (window.quickEditing === i.id) return '';
+  return `${ds <= todayISO() ? `<button type="button" onclick="openQuickDone('${i.id}')" class="${btn} px-5 btn-primary">Séance faite</button>` : ''}
+    <select aria-label="Séance pas faite" onchange="if(this.value) setPlanStatus('${i.id}', this.value)" class="${btn} px-3 surface-subtle text-theme-secondary"><option value="">Pas faite…</option><option value="skipped">Sautée</option><option value="moved">Déplacée</option></select>`;
+}
 function planItemRow(i, ds, editable) {
   const t = SPORT_TYPES[i.type] || SPORT_TYPES['Mobilité'];
   const targets = planTargets(i);
-  const opts = Object.entries(PLAN_STATUS).map(([k, l]) => `<option value="${k}" ${i.status === k ? 'selected' : ''}>${l}</option>`).join('');
   return `<div class="surface-subtle rounded-2xl p-3 flex items-start gap-3">
     <div class="w-9 h-9 rounded-xl ${t.bg} flex items-center justify-center shrink-0"><i data-lucide="${t.icon}" class="w-4 h-4 ${t.color}"></i></div>
     <div class="flex-1 min-w-0 space-y-1">
       <div class="flex items-start justify-between gap-2"><span class="text-sm font-semibold text-theme-primary">${esc(i.title)}</span>${planStatusChip(i, ds)}</div>
       <div class="text-xs text-theme-secondary">${i.when}${targets ? ' · ' + esc(targets) : ''}${i.source === 'coach' ? ' · <span class="text-violet-400">coach</span>' : i.source === 'agent' ? ' · <span class="text-violet-400">agent</span>' : ''}</div>
-      ${i.details ? `<div class="text-xs text-theme-secondary whitespace-pre-line">${esc(i.details)}</div>` : ''}
+      ${i.details ? detailsHtml(i.details) : ''}
       ${i.note ? `<div class="text-xs italic text-theme-muted">${esc(i.note)}</div>` : ''}
+      ${i.workout ? `<div class="text-xs text-theme-primary">Réalisé : ${workoutMeta(i.workout)}${i.workout.comment && i.workout.comment !== i.title ? ' · ' + esc(i.workout.comment) : ''}</div>` : ''}
+      ${!i.done && i.status === 'planned' && window.quickEditing === i.id ? quickDoneForm(i) : ''}
       <div class="flex flex-wrap items-center gap-2 pt-1">
-        <label class="sr-only" for="ps-${i.id}">Statut</label>
-        <select id="ps-${i.id}" onchange="setPlanStatus('${i.id}', this.value)" class="px-2 py-1 rounded-lg surface-subtle text-xs text-theme-primary">${opts}</select>
-        ${editable ? `<button type="button" onclick="editPlanned('${i.id}')" class="p-1.5 rounded-lg text-theme-muted hover:text-theme-primary" aria-label="Modifier"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-        <button type="button" onclick="deletePlanned('${i.id}')" class="p-1.5 rounded-lg text-theme-muted hover:text-rose-400" aria-label="Retirer du plan"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
+        ${planActions(i, ds)}
+        ${editable && window.quickEditing !== i.id ? `<button type="button" onclick="editPlanned('${i.id}')" class="w-11 h-11 inline-flex items-center justify-center rounded-lg text-theme-muted hover:text-theme-primary" aria-label="Modifier"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+        <button type="button" onclick="deletePlanned('${i.id}')" class="w-11 h-11 inline-flex items-center justify-center rounded-lg text-theme-muted hover:text-rose-400" aria-label="Retirer du plan"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
       </div>
     </div></div>`;
 }
@@ -214,7 +265,7 @@ window.renderSport = function (container) {
       <div><label for="pf-zone" class="text-[11px] text-theme-secondary">Zone / allure</label><input type="text" id="pf-zone" value="${esc(ed?.zone)}" placeholder="ex. Z2 ≤ 140 bpm" class="${inp}"/></div>
       <div class="col-span-2 sm:col-span-4"><label for="pf-title" class="text-[11px] text-theme-secondary">Titre</label><input type="text" id="pf-title" value="${esc(ed?.title)}" placeholder="ex. EF Z2 + 4 lignes droites" class="${inp}"/></div>
       ${num('pf-duration', 'Durée cible (min)', ed?.duration, '1')}${num('pf-km', 'Distance cible (km)', ed?.km, '0.1')}
-      <div class="col-span-2 sm:col-span-4"><label for="pf-details" class="text-[11px] text-theme-secondary">Contenu de la séance</label><textarea id="pf-details" rows="3" class="${inp}" placeholder="ex. 10' échauffement · 30' Z2 · 4 × 80 m">${esc(ed?.details)}</textarea></div>
+      <div class="col-span-2 sm:col-span-4"><label for="pf-details" class="text-[11px] text-theme-secondary">Contenu de la séance</label><textarea id="pf-details" rows="3" class="${inp}" placeholder="Une étape par ligne, avec un tiret :&#10;- 10 min faciles&#10;- 30 min en aisance">${esc(ed?.details)}</textarea></div>
       <div class="col-span-2 sm:col-span-4 flex flex-wrap gap-2 justify-end">
         ${ed ? '<button type="button" onclick="cancelPlanEdit()" class="px-5 py-2.5 rounded-full surface-subtle text-sm font-medium text-theme-primary">Annuler</button>' : ''}
         <button type="submit" class="px-6 py-2.5 rounded-full btn-primary text-sm font-semibold">${ed ? 'Enregistrer' : 'Ajouter au plan'}</button>
@@ -245,7 +296,7 @@ window.renderSport = function (container) {
   <div class="space-y-5 sm:space-y-6 fade-in">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
       <div><h1 class="text-2xl sm:text-3xl font-bold text-theme-primary">Sport</h1><p class="text-sm text-theme-secondary mt-0.5">Semaine en cours · ${weekKm ? weekKm.toFixed(1) + ' km · ' : ''}${weekMin ? fmtMin(weekMin) : '0 min'}${curHas ? '' : ' · aucun plan saisi'}</p></div>
-      <button type="button" onclick="openDailyForDate('${today}')" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full btn-primary text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4"></i> Saisir une séance réalisée</button>
+      <button type="button" onclick="openDailyForDate('${today}')" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full btn-primary text-sm font-semibold"><i data-lucide="plus" class="w-4 h-4"></i> Saisir une séance hors plan</button>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${ring('Course')}${ring('Renfo')}${ring('Mobilité')}</div>
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
