@@ -202,31 +202,49 @@ async function loadCheckins() {
 // ---------- Validation rapide d'une séance prévue ----------
 window.quickEditing = null;
 let quickSaving = false;
-function openQuickDone(id) { window.quickEditing = window.quickEditing === id ? null : id; refresh(); }
+let quickDraft = {}; // saisie en cours, conservée si la vue est recréée
+function openQuickDone(id) { window.quickEditing = window.quickEditing === id ? null : id; quickDraft = {}; refresh(); }
+// Pas de <form> : ce bloc s'affiche aussi à l'intérieur du formulaire de Quotidien
 function quickDoneForm(i) {
-  const inp = 'w-full mt-1 px-3 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm';
-  return `<form onsubmit="saveQuickDone(event, '${i.id}')" class="space-y-3 px-1">
+  const inp = 'w-full mt-1 px-3 min-h-[44px] rounded-xl surface-subtle text-theme-primary text-sm';
+  const val = (k, v) => esc(quickDraft[k] ?? v ?? '');
+  const feel = Number(quickDraft['qd-feel'] ?? 4);
+  return `<div id="quick-done" class="space-y-3 px-1 pt-1" oninput="quickDraft[event.target.id]=event.target.value" onkeydown="if(event.key==='Enter' && event.target.tagName==='INPUT'){event.preventDefault(); saveQuickDone('${i.id}');}">
     <p class="text-xs text-theme-secondary">Prérempli avec le prévu : corrige avec ce que tu as vraiment fait.</p>
-    <div class="grid grid-cols-3 gap-2">
-      <div><label for="qd-min" class="text-xs text-theme-secondary">Durée (min)</label><input type="number" inputmode="numeric" min="1" max="600" required id="qd-min" value="${i.duration ?? ''}" class="${inp}"/></div>
-      <div><label for="qd-km" class="text-xs text-theme-secondary">Km</label><input type="number" inputmode="decimal" min="0" max="100" step="0.01" id="qd-km" value="${i.type === 'Course' ? i.km ?? '' : ''}" class="${inp}"/></div>
-      <div><label for="qd-feel" class="text-xs text-theme-secondary">Ressenti</label><select id="qd-feel" class="${inp}">${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${n === 4 ? 'selected' : ''}>${n}/5</option>`).join('')}</select></div>
+    <div class="grid ${i.type === 'Renfo' ? 'grid-cols-2' : 'grid-cols-3'} gap-2">
+      <div><label for="qd-min" class="text-xs text-theme-secondary">Durée (min)</label><input type="number" inputmode="numeric" min="1" max="600" id="qd-min" value="${val('qd-min', i.duration)}" class="${inp}"/></div>
+      ${i.type === 'Renfo' ? '' : `<div><label for="qd-km" class="text-xs text-theme-secondary">Km</label><input type="number" inputmode="decimal" min="0" max="100" step="0.01" id="qd-km" value="${val('qd-km', i.type === 'Course' ? i.km : '')}" class="${inp}"/></div>`}
+      <div><label for="qd-feel" class="text-xs text-theme-secondary">Ressenti</label><select id="qd-feel" class="${inp}">${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${n === feel ? 'selected' : ''}>${n}/5</option>`).join('')}</select></div>
     </div>
-    <button type="submit" class="w-full min-h-[44px] rounded-full btn-primary text-sm font-semibold">Séance faite</button></form>`;
+    <div><label for="qd-comment" class="text-xs text-theme-secondary">Commentaire (facultatif)</label><input type="text" id="qd-comment" value="${val('qd-comment', '')}" class="${inp}"/></div>
+    <div class="flex gap-2"><button type="button" onclick="openQuickDone('${i.id}')" class="px-5 min-h-[44px] rounded-full surface-subtle text-sm font-medium text-theme-primary">Annuler</button>
+      <button type="button" onclick="saveQuickDone('${i.id}')" class="flex-1 min-h-[44px] rounded-full btn-primary text-sm font-semibold">Enregistrer</button></div></div>`;
 }
-async function saveQuickDone(e, id) {
-  e.preventDefault(); if (!currentUser || quickSaving) return;
-  const item = sessionPlan(todayISO()).find((p) => p.id === id); if (!item) return;
+// Un seul geste : crée la séance réalisée à la date prévue, puis passe la séance prévue à « Fait »
+async function saveQuickDone(id) {
+  if (!currentUser || quickSaving) return;
+  const item = plannedSessions.find((p) => p.id === id); if (!item || item.date > todayISO()) return;
+  const min = readNum('qd-min', true), km = document.getElementById('qd-km') ? readNum('qd-km') : null;
+  if (!min || min < 1 || min > 600) { showToast('Indique la durée, entre 1 et 600 min'); return; }
+  if (km != null && (km < 0 || km > 100)) { showToast('Distance entre 0 et 100 km'); return; }
+  const row = {
+    session_date: item.date, sport_type: PLAN_TYPE_TO_DB[item.type],
+    feeling: parseInt(document.getElementById('qd-feel').value, 10), comment: document.getElementById('qd-comment').value.trim() || item.title || null,
+    duration_min: min, distance_km: km || null,
+  };
   quickSaving = true;
   try {
-    const { error } = await sb.from('workout_sessions').insert({
-      user_id: currentUser.id, session_date: item.date,
-      sport_type: item.type === 'Course' ? 'run' : item.type === 'Renfo' ? 'strength' : 'other',
-      feeling: parseInt(document.getElementById('qd-feel').value, 10), comment: item.title || null,
-      duration_min: readNum('qd-min', true), distance_km: readNum('qd-km') || null,
-    });
+    // Déjà enregistrée depuis un autre appareil ? On recharge au lieu de créer un doublon
+    const same = await sb.from('workout_sessions').select('id').eq('session_date', row.session_date).eq('sport_type', row.sport_type);
+    if (same.error) { showToast(`Erreur séance : ${esc(same.error.message)}`); return; }
+    if ((same.data || []).some((r) => !workouts.some((w) => w.id === r.id))) {
+      window.quickEditing = null; quickDraft = {}; showToast('Une séance de ce type est déjà enregistrée ce jour'); await syncFromSupabase(); return;
+    }
+    const { data, error } = await sb.from('workout_sessions').insert({ user_id: currentUser.id, ...row }).select('id').single();
     if (error) { showToast(`Erreur séance : ${esc(error.message)}`); return; }
-    window.quickEditing = null; showToast('Séance validée'); await syncFromSupabase();
+    window.quickEditing = null; quickDraft = {};
+    if (await markPlanDone(id, data.id)) showToast('Séance enregistrée, plan à jour');
+    await syncFromSupabase();
   } finally { quickSaving = false; }
 }
 
