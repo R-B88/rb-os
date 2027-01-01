@@ -388,7 +388,7 @@ const readNum = (id, int = false) => {
 // Pesée de la date choisie, sinon la dernière pesée antérieure, toujours signalée comme telle
 function weighFields(prefix, ds) {
   const own = bodyComp.find((x) => x.date === ds); const b = own || bodyComp.filter((x) => x.date < ds && x.weight > 0).pop();
-  const note = b && !own ? `<p class="col-span-2 sm:col-span-4 text-xs text-theme-primary surface-subtle rounded-xl px-3 py-2.5">Valeurs du ${formatShortDateFR(b.date).slice(0, 5)}, corrige ce qui a changé. Vide ce que tu n’as pas mesuré.</p>` : '';
+  const note = b && !own ? `<p class="col-span-full text-xs text-theme-primary surface-subtle rounded-xl px-3 py-2.5">Valeurs du ${formatShortDateFR(b.date).slice(0, 5)}, corrige ce qui a changé. Vide ce que tu n’as pas mesuré.</p>` : '';
   const inp = 'w-full mt-1 px-3 py-2.5 rounded-xl surface-subtle text-theme-primary text-sm';
   const field = (id, l, v, step = '0.1') => `<div><label for="${prefix}${id}" class="text-xs text-theme-secondary">${l}</label><input type="number" inputmode="decimal" step="${step}" min="0" id="${prefix}${id}" value="${v || ''}" class="${inp}"/></div>`;
   return note + field('weight', 'Poids (kg)', b?.weight) + field('fat', 'Graisse (%)', b?.fat) + field('muscle', 'Muscle (kg)', b?.muscle) + field('visceral', 'Viscéral', b?.visceral, '1')
