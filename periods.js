@@ -58,8 +58,8 @@ function periodReturn(ds) {
   return isNeutralDay(fAdd(ds, -1)) ? { away: false, easyUntil: null } : null;
 }
 
-// ---------- Bandeau (Mission et Quotidien) ----------
-const periodRange = (p) => (p.start_date === p.end_date ? formatShortDateFR(p.start_date) : `${formatShortDateFR(p.start_date)} → ${formatShortDateFR(p.end_date)}`);
+// ---------- Bandeau (Accueil, Sport et Santé) ----------
+const periodRange = (p) => (p.start_date === p.end_date ? formatShortDateFR(p.start_date) : `${formatShortDateFR(p.start_date)} au ${formatShortDateFR(p.end_date)}`);
 function periodBanner(ds) {
   const active = periodsOn(ds);
   if (active.length) {
@@ -84,12 +84,12 @@ function periodBanner(ds) {
 }
 function openPlanWeek(ds) { planWeek = weekStart(ds); navigate('sport'); }
 
-// ---------- Déclaration (Quotidien) ----------
+// ---------- Déclaration (page Périodes, ouverte depuis Accueil ou Plus) ----------
 function openPeriodForm(id) {
-  const p = id ? specialPeriods.find((x) => String(x.id) === String(id)) : null; const ds = selectedDailyDate || todayISO();
+  const p = id ? specialPeriods.find((x) => String(x.id) === String(id)) : null; const ds = todayISO();
   periodForm = p ? { id: p.id, mode: periodModeId(p), start: p.start_date, end: p.end_date, title: p.title === periodMode(p).label ? '' : p.title }
     : { id: null, mode: 'work_trip', start: ds, end: ds, title: '' };
-  refresh(); document.getElementById('period-panel')?.scrollIntoView({ block: 'start' });
+  navigate('periods');
 }
 function closePeriodForm() { periodForm = null; refresh(); }
 function setPeriodField(key, value) {
@@ -98,14 +98,18 @@ function setPeriodField(key, value) {
   // La fin suit le début tant que la période dure un jour, ou si elle passerait avant le début
   if (key === 'start' && value && (single || f.end < value)) { f.end = value; document.getElementById('pp-end').value = value; }
 }
-function periodPanel() {
-  if (!periodForm) return '';
-  const f = periodForm; const today = todayISO(); const inp = 'w-full mt-1 px-3 min-h-[44px] rounded-xl surface-subtle text-theme-primary text-sm';
+function periodList() {
+  const today = todayISO();
   const coming = specialPeriods.filter((p) => p.end_date >= fAdd(today, -30)).sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
   const row = (p) => { const m = periodMode(p); const name = esc(p.title || m?.label);
     return `<div class="surface-subtle rounded-2xl p-3 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-sm font-semibold text-theme-primary break-words">${name}</div><div class="text-xs text-theme-secondary">${m ? (p.title !== m.label ? `${m.label} · ` : '') : 'Affichage seul · '}${periodRange(p)}</div></div>
       ${m ? `<div class="flex shrink-0"><button type="button" onclick="openPeriodForm('${p.id}')" class="w-11 h-11 flex items-center justify-center rounded-xl text-theme-secondary" aria-label="Modifier ${name}"><i data-lucide="pencil" class="w-4 h-4"></i></button>
       <button type="button" onclick="deletePeriod('${p.id}')" class="w-11 h-11 flex items-center justify-center rounded-xl text-theme-secondary" aria-label="Supprimer ${name}"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>` : ''}</div>`; };
+  return coming.length ? coming.map(row).join('') : '<p class="text-sm text-theme-secondary">Aucune période récente ou à venir.</p>';
+}
+function periodPanel() {
+  if (!periodForm) return '';
+  const f = periodForm; const inp = 'w-full mt-1 px-3 min-h-[44px] rounded-xl surface-subtle text-theme-primary text-sm';
   return `<section id="period-panel" class="surface rounded-3xl p-5 sm:p-6 space-y-4 scroll-mt-24">
     <div class="flex items-center justify-between gap-2"><h2 class="font-semibold text-theme-primary">${f.id ? 'Modifier la période' : 'Nouvelle période spéciale'}</h2><button type="button" onclick="closePeriodForm()" class="min-h-[44px] px-3 text-sm text-theme-secondary">Fermer</button></div>
     <form onsubmit="savePeriod(event)" class="space-y-3">
@@ -116,8 +120,7 @@ function periodPanel() {
       </div>
       <div><label for="pp-title" class="text-xs text-theme-secondary">Nom (facultatif)</label><input type="text" maxlength="60" id="pp-title" value="${esc(f.title)}" oninput="setPeriodField('title', this.value)" class="${inp}"/></div>
       <button type="submit" class="w-full min-h-[44px] rounded-full btn-primary text-sm font-semibold">${f.id ? 'Enregistrer la période' : 'Ajouter la période'}</button>
-    </form>
-    ${coming.length ? `<div class="space-y-2"><h3 class="text-xs text-theme-secondary">Périodes récentes et à venir</h3>${coming.map(row).join('')}</div>` : ''}</section>`;
+    </form></section>`;
 }
 function periodError(f) {
   if (!PERIOD_MODES[f.mode] || !f.start || !f.end) return 'Mode et dates requis.';

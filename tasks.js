@@ -138,27 +138,17 @@ function paintTasks() {
 }
 function renderTasks(container) {
   const inp = 'w-full px-3.5 min-h-[48px] rounded-xl surface-subtle text-theme-primary text-sm';
-  container.innerHTML = `<div class="max-w-2xl space-y-5 fade-in">
-    <h1 class="text-2xl sm:text-3xl font-bold text-theme-primary">Tâches</h1>
+  container.innerHTML = `${pageHead('Tâches', 'Ta liste personnelle')}<div class="cols"><div class="col">
     <form onsubmit="addTask(event)" class="surface rounded-3xl p-4 sm:p-5 space-y-3">
       <div><label for="task-title" class="block text-xs text-theme-secondary mb-1.5">Nouvelle tâche</label><input type="text" id="task-title" maxlength="200" autocomplete="off" value="${esc(taskDraft.title)}" oninput="taskDraft.title = this.value" class="${inp}"/></div>
       <div class="flex items-end gap-3"><div class="flex-1 min-w-0"><label for="task-due" class="block text-xs text-theme-secondary mb-1.5">Date de fin</label><input type="date" id="task-due" value="${taskDraft.due || todayISO()}" oninput="taskDraft.due = this.value || null" class="${inp}"/></div>
         <button type="submit" class="min-h-[48px] px-6 rounded-full btn-primary text-sm font-semibold">Ajouter</button></div>
-    </form>
-    <div id="tasks-list" class="space-y-5"></div></div>`;
+    </form></div>
+    <div class="col" style="--f:1.5"><div id="tasks-list" class="space-y-5"></div></div></div>`;
   paintTasks();
 }
 
-// ---------- Intégration ----------
-NAV_ITEMS.splice(NAV_ITEMS.findIndex((i) => i.id === 'settings'), 0, { id: 'tasks', label: 'Tâches', icon: 'list-todo' });
-MOBILE_NAV.push({ id: 'tasks', label: 'Tâches' });
-
-const _renderViewTasks = renderView;
-renderView = function () {
-  if (!currentUser || currentView !== 'tasks') { _renderViewTasks(); return; }
-  if (window.activeChart) { window.activeChart.destroy(); window.activeChart = null; }
-  renderTasks(document.getElementById('app-content'));
-};
+// ---------- Synchronisation ----------
 // Chargement en parallèle : une panne de la table tasks ne bloque aucun autre écran
 const _syncTasks = syncFromSupabase;
 syncFromSupabase = async function () {
